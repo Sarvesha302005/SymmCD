@@ -1,0 +1,22 @@
+# data / artifacts (never commit)
+data/
+ckpt/
+outputs/
+runs/
+.stage_cache/
+*.parquet
+*.pt
+*.pkl
+
+# large / generated reports (keep small .md summaries)
+reports/*.log
+reports/*.csv
+reports/*.json
+
+# python
+__pycache__/
+*.pyc
+.pytest_cache/
+*.egg-info/
+.venv/
+wandb/

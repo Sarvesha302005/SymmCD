@@ -1,0 +1,70 @@
+# Smoke test: in-repo fixtures, CPU, 1-2 training steps, toy MLIP. Proves wiring only.
+base: default.yaml
+
+paths:
+  root: runs/smoke
+
+data:
+  source_mode: fixtures
+  num_workers: 1
+  egnome:
+    csv_glob: "cathode*.csv"
+  clean:
+    batch_size: 100
+    chunk_size: 50
+  mining:
+    max_group_size: 20
+  split:
+    heldout_frac: 0.15
+    val_frac: 0.15
+  featurize:
+    chunk_size: 50
+
+model:
+  hidden: 32
+  layers: 2
+  n_rbf: 8
+  n_fourier: 2
+  cond_dim: 32
+  max_asym_sites: 12
+  conditioning: {n_rbf: 8}
+
+train:
+  common:
+    device: cpu
+    num_workers: 0
+    amp: false
+    log_every: 1
+    val_every: 1
+    val_batches: 1
+    ckpt_every: 1
+    n_validity_samples: 4
+  a: {batch_size: 8, max_steps: 2, warmup_steps: 1}
+  b: {batch_size: 4, max_steps: 2, warmup_steps: 1}
+
+infer:
+  device: cpu
+  n_samples: 8
+  batch_size: 8
+  sample_steps: 4
+  require_all_checks: false
+  mlip: {name: toy}
+  relax: {fmax: 0.5, steps: 5}
+  screen:
+    # an untrained 2-step model yields junk; loosen tier 1 so relax/hull/delith code paths still execute
+    min_dist: 0.0
+    check_charge_balance: false
+    require_ion: false
+    max_relax: 3
+    missing_hull_policy: zero
+    stop_if_unstable: false
+    n_orderings: 3
+    max_enum_orderings: 10
+  softbv: {grid_spacing: 0.5}
+
+eval:
+  n_gate_samples: 4
+  gate_with_mlip: false
+  max_requests_per_ion: 1
+  n_samples_per_request: 4
+  fallback_splits: [val, train]

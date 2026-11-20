@@ -1,0 +1,130 @@
+"""Stage 11 (evaluate): held-out chemical systems.
+
+1. Regime A gate: unconditional samples -> validity, S.U.N. rate.
+2. Requests from held-out cathode rows (ion, voltage, capacity): conditioned Regime B vs the
+   unconditional baseline, both through the SAME screening + ranking.
+3. Voltage MAE / ±tol hit rate per ion and per voltage bin, validity, S.U.N., pass-all.
+"""
+from __future__ import annotations
+
+import json
+
+import numpy as np
+import pandas as pd
+
+from src.data.io import read_columns
+from src.eval.baselines import baseline_generator
+from src.eval.metrics import conditioning_beats_baseline, summarize_requests
+from src.infer.generate import load_generator, run_request, sample_structures
+from src.infer.mlip import resolve_mlip_name
+from src.infer.rank import passes_all
+from src.infer.screen import Screener, sun_flags
+from src.utils.logging import get_logger
+
+log = get_logger("evaluate")
+
+
+def select_requests(df: pd.DataFrame, ecfg, seed: int) -> tuple[pd.DataFrame, str]:
+    cat = df[df["is_cathode"] & df["voltage"].notna() & df["capacity"].notna()]
+    for split in ["heldout", *ecfg.fallback_splits]:
+        sub = cat[cat["split"] == split]
+        if len(sub):
+            break
+    else:
+        return sub, "none"
+    sub = sub.sample(frac=1.0, random_state=seed).groupby("working_ion").head(int(ecfg.max_requests_per_ion))
+    return sub.reset_index(drop=True), split
+
+
+def regime_a_gate(cfg, paths, screener, rep) -> dict:
+    ecfg = cfg.eval
+    model, tok = load_generator(cfg, paths, ckpt=str(paths.ckpt_a))
+    structs = sample_structures(model, int(ecfg.n_gate_samples), None, None, None, cfg.infer, 0.0, tok, int(cfg.seed))
+    recs = screener.screen(structs, None, {"capacity": 0.0}, run_mlip=bool(ecfg.gate_with_mlip))
+    n = len(recs)
+    gate = {
+        "n": n,
+        "validity": float(np.mean([r["valid"] for r in recs])) if n else float("nan"),
+        "unique_rate": float(np.mean([r["unique"] for r in recs])) if n else float("nan"),
+        "novel_rate": float(np.mean([r["novel"] for r in recs])) if n else float("nan"),
+        "sun_rate": float(np.mean(sun_flags(recs))) if (n and ecfg.gate_with_mlip) else None,
+        "targets": {"validity": ecfg.gate_validity, "sun_rate": list(ecfg.gate_sun_range)},
+    }
+    rep.data["regime_a_gate"] = gate
+    return gate
+
+
+def run(cfg, paths, rep) -> None:
+    ecfg = cfg.eval
+    screener = Screener(cfg, paths, resolve_mlip_name(cfg.infer, paths))
+    gate = regime_a_gate(cfg, paths, screener, rep)
+
+    cols = ["id", "split", "is_cathode", "working_ion", "voltage", "capacity", "crystal_system"]
+    df = read_columns(paths.master, cols)
+    reqs, used_split = select_requests(df, ecfg, int(cfg.seed))
+    rep.count("eval_requests", len(reqs))
+    rep.note(f"requests taken from split '{used_split}'")
+
+    cond_model, cond_tok = load_generator(cfg, paths, ckpt=str(paths.ckpt_b))
+    base_model, base_tok, base_w = baseline_generator(cfg, paths, cond_model, cond_tok)
+    methods = {"conditional": (cond_model, cond_tok, float(ecfg.guidance)),
+               f"baseline_{ecfg.baseline}": (base_model, base_tok, base_w)}
+    rows = []
+    for r in reqs.to_dict("records"):
+        for name, (m, tok, w) in methods.items():
+            res = run_request(cfg, paths, r["working_ion"], float(r["voltage"]), float(r["capacity"]),
+                              n=int(ecfg.n_samples_per_request), top_k=int(cfg.infer.top_k), guidance=w, model=m,
+                              use_source_token=tok, screener=screener, write=False)
+            recs, top = res["records"], res["top"]
+            rows.append({
+                "method": name, "ion": r["working_ion"], "target_voltage": float(r["voltage"]),
+                "target_capacity": float(r["capacity"]), "crystal_system": r.get("crystal_system"),
+                "achieved_voltage": float(top[0]["voltage"]) if top else float("nan"),
+                "validity": float(np.mean([c["valid"] for c in recs])) if recs else 0.0,
+                "sun_rate": float(np.mean(sun_flags(recs))) if recs else 0.0,
+                "pass_all_rate": float(np.mean([passes_all(c) for c in recs])) if recs else 0.0,
+                "n_returned": len(top),
+            })
+    res_df = pd.DataFrame(rows, columns=["method", "ion", "target_voltage", "target_capacity", "crystal_system",
+                                         "achieved_voltage", "validity", "sun_rate", "pass_all_rate", "n_returned"])
+    res_df.to_csv(paths.reports / "eval_requests.csv", index=False)
+    summary = summarize_requests(res_df, float(ecfg.hit_tol), float(ecfg.voltage_bin_width)) if len(res_df) else {}
+    base_name = f"baseline_{ecfg.baseline}"
+    verdict = {"overall": conditioning_beats_baseline(summary, "conditional", base_name),
+               ecfg.main_ion: conditioning_beats_baseline(summary, "conditional", base_name, ecfg.main_ion)}
+    out = {"regime_a_gate": gate, "split_used": used_split, "summary": summary, "conditioning_beats_baseline": verdict}
+    (paths.reports / "eval.json").write_text(json.dumps(out, indent=2, default=str), encoding="utf-8")
+    _write_md(paths.reports / "eval.md", out, ecfg)
+    rep.data["conditioning_beats_baseline"] = verdict
+
+
+def _fmt(v) -> str:
+    if v is None:
+        return "-"
+    if isinstance(v, float):
+        return "nan" if not np.isfinite(v) else f"{v:.3f}"
+    return str(v)
+
+
+def _write_md(path, out: dict, ecfg) -> None:
+    g = out["regime_a_gate"]
+    L = ["# Evaluation", "", f"Requests from split: **{out['split_used']}**", "",
+         "## Regime A gate (unconditional)", "",
+         f"- validity: {_fmt(g['validity'])} (target > {ecfg.gate_validity})",
+         f"- unique: {_fmt(g['unique_rate'])}, novel: {_fmt(g['novel_rate'])}",
+         f"- S.U.N.: {_fmt(g['sun_rate'])} (target {list(ecfg.gate_sun_range)})", "",
+         f"## Conditioning vs baseline (key test)", "", f"- {out['conditioning_beats_baseline']}", ""]
+    hdr = "| group | n | V MAE | hit ±{tol} | answered | validity | S.U.N. | pass all |".format(tol=ecfg.hit_tol)
+    for method, res in out["summary"].items():
+        L += [f"## {method}", "", hdr, "|---|---|---|---|---|---|---|---|"]
+        rows = [("overall", res["overall"])]
+        main = res["per_ion"].get(ecfg.main_ion)
+        if main:
+            rows.append((f"**{ecfg.main_ion} (main result)**", main))
+        rows += [(f"ion {k}", v) for k, v in res["per_ion"].items() if k != ecfg.main_ion]
+        rows += [(f"V bin {k}", v) for k, v in sorted(res["per_bin"].items())]
+        for name, b in rows:
+            L.append(f"| {name} | {b['n_requests']} | {_fmt(b['voltage_mae'])} | {_fmt(b['hit_rate'])} | "
+                     f"{_fmt(b['answered'])} | {_fmt(b['validity'])} | {_fmt(b['sun_rate'])} | {_fmt(b['pass_all_rate'])} |")
+        L.append("")
+    path.write_text("\n".join(L) + "\n", encoding="utf-8")

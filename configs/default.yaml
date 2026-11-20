@@ -1,0 +1,25 @@
+# Ion- and Voltage-Conditioned Cathode Generator — full pipeline config.
+# Compose: python run_pipeline.py --config configs/default.yaml [key=value ...]
+includes:
+  - data/default.yaml
+  - model/symmcd.yaml
+  - train/default.yaml
+  - infer/default.yaml
+  - eval/default.yaml
+
+seed: 42
+log_level: INFO
+
+paths:
+  root: .               # relative to the repo root (smoke.yaml uses runs/smoke)
+  raw: data/raw
+  interim: data/interim
+  processed: data/processed
+  reports: reports
+  ckpt: ckpt
+  outputs: outputs
+  cache: .stage_cache
+
+wandb:
+  enabled: false
+  project: cathode-gen

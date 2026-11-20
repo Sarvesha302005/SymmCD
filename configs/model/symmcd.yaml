@@ -1,0 +1,20 @@
+model:
+  name: symmcd
+  hidden: 256
+  layers: 6
+  cutoff: 6.0              # Å, periodic radius graph
+  n_rbf: 32
+  n_fourier: 8
+  cond_dim: 256
+  max_asym_sites: 24       # K: asymmetric-unit slots (NULL-padded)
+  sigma_min: 0.005         # wrapped-normal coordinate noise
+  sigma_max: 0.5
+  ions: [Li, Na, K, Mg, Ca, Zn, Al, Rb, Cs, Y]   # anything else -> '<other>' embedding
+  allowed_elements: auto   # auto = Z <= max_element_z minus noble gases and f-block
+  max_element_z: 83
+  conditioning:
+    n_rbf: 32
+    voltage_range: [0.0, 6.0]           # V
+    log_capacity_range: [0.0, 7.0]      # log1p(mAh/g)
+    e_hull_range: [0.0, 0.5]            # eV/atom
+    delta_vol_range: [0.0, 0.3]         # ratio

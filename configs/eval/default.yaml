@@ -1,0 +1,13 @@
+eval:
+  n_gate_samples: 1000
+  gate_with_mlip: true
+  gate_validity: 0.98
+  gate_sun_range: [0.15, 0.20]
+  max_requests_per_ion: 50
+  n_samples_per_request: 1000
+  guidance: ${infer.guidance}
+  baseline: uncond_b           # uncond_b | regime_a
+  fallback_splits: []          # e.g. [val] if heldout has no cathode rows (smoke)
+  hit_tol: 0.2                 # V
+  voltage_bin_width: 0.5       # V
+  main_ion: Li

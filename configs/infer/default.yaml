@@ -1,0 +1,84 @@
+infer:
+  ckpt: ckpt/symmcd_B.pt
+  device: auto
+  n_samples: 1000
+  top_k: 5
+  batch_size: 128
+  sample_steps: 500
+  guidance: 2.5                # CFG strength w (tune on val, ~2-3)
+  temperature: 1.0
+  sg_temperature: 1.0
+  max_atoms: 200
+  hidden_e_hull: 0.0           # eV/atom (fixed hidden condition)
+  hidden_delta_vol: 0.02       # ratio (fixed hidden condition, < 5%)
+  require_all_checks: true
+
+  mlip:
+    name: auto                 # auto = energy_check choice | mace_mp | mace_omat | orb_conserv_inf | orb_direct_20 | uma | toy
+    fallback: mace_mp
+    device: cpu
+    model_id: null
+  relax: {fmax: 0.05, steps: 300}
+  ion_metal_refs:              # ase.build.bulk args for the ion-metal reference
+    Li: {crystal: bcc, a: 3.44}
+    Na: {crystal: bcc, a: 4.23}
+    K: {crystal: bcc, a: 5.23}
+    Rb: {crystal: bcc, a: 5.59}
+    Cs: {crystal: bcc, a: 6.05}
+    Mg: {crystal: hcp, a: 3.21, c: 5.21}
+    Ca: {crystal: fcc, a: 5.58}
+    Zn: {crystal: hcp, a: 2.66, c: 4.95}
+    Al: {crystal: fcc, a: 4.05}
+    Y: {crystal: hcp, a: 3.65, c: 5.73}
+
+  screen:
+    min_dist: 0.5              # Å
+    check_charge_balance: true
+    use_smact: true            # falls back to pymatgen oxidation-state guesses if smact is missing
+    require_ion: true
+    matcher: {ltol: 0.2, stol: 0.3, angle_tol: 5.0}
+    max_relax: 200             # MLIP budget per request
+    max_e_hull: 0.03           # discharged, eV/atom
+    max_e_hull_charged: 0.1    # eV/atom
+    max_delta_vol: 0.05        # ratio
+    min_path_dim: 2
+    capacity_factor: 1.0       # capacity >= factor * request
+    n_orderings: 3             # >= 3 Ewald orderings
+    max_enum_orderings: 500
+    apply_mp2020_correction: true
+    energy_col: energy_per_atom
+    missing_hull_policy: fail  # fail | zero (smoke only)
+    stop_if_unstable: true
+
+  delith:
+    redox_max_ox: {Ti: 4, V: 5, Cr: 6, Mn: 4, Fe: 4, Co: 4, Ni: 4, Cu: 3, Mo: 6, W: 6, Nb: 5, Sn: 4, Sb: 5, Bi: 5}
+
+  softbv:
+    grid_spacing: 0.3          # Å
+    barrier: 0.6               # accessible if |BVS - z| <= (mismatch at the ion's own sites) + barrier  [v.u.]
+    rcut: 4.0                  # Å (all periodic images of each anion within rcut)
+    b: 0.37                    # Brese & O'Keeffe softness
+    anion_rmin: 1.2            # Å
+    cation_rmin: 1.4           # Å
+    anions: [O, F, S, Cl, Se, N, Br, I]
+    r0:                        # Brese & O'Keeffe (1991) bond-valence R0 (Å), b = 0.37
+      Li-O: 1.466
+      Li-F: 1.360
+      Li-S: 1.940
+      Li-Cl: 1.910
+      Na-O: 1.803
+      Na-F: 1.677
+      Na-S: 2.280
+      Na-Cl: 2.150
+      K-O: 2.132
+      K-F: 1.992
+      K-Cl: 2.519
+      Rb-O: 2.263
+      Cs-O: 2.417
+      Mg-O: 1.693
+      Mg-F: 1.578
+      Ca-O: 1.967
+      Ca-F: 1.842
+      Zn-O: 1.704
+      Al-O: 1.651
+      Y-O: 2.019
