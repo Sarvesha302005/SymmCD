@@ -24,6 +24,14 @@ pip install -r requirements.txt
 
 Python 3.10+ is required (tested on 3.13). For real training, install the CUDA build of PyTorch that matches your driver.
 
+### Baseline reference code (optional)
+
+`external/baselines/` holds the published CDVAE, DiffCSP, MatterGen and SymmCD code as git submodules, pinned to the commits used for the design comparison in [docs/](docs/). The pipeline does not import them. To fetch them after cloning:
+
+```bash
+git submodule update --init
+```
+
 ## One command
 
 ```bash
