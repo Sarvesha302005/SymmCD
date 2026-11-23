@@ -1,0 +1,12 @@
+[submodule "external/baselines/cdvae"]
+	path = external/baselines/cdvae
+	url = https://github.com/txie-93/cdvae
+[submodule "external/baselines/diffcsp"]
+	path = external/baselines/diffcsp
+	url = https://github.com/jiaor17/DiffCSP
+[submodule "external/baselines/mattergen"]
+	path = external/baselines/mattergen
+	url = https://github.com/microsoft/mattergen
+[submodule "external/baselines/symmcd"]
+	path = external/baselines/symmcd
+	url = https://github.com/sibasmarak/SymmCD
