@@ -46,6 +46,13 @@ python run_pipeline.py --config configs/default.yaml        # download -> ... ->
 | `--force S [S..]` (or `all`) | rerun stages even if they are cached |
 | `key=value ...` | OmegaConf overrides, e.g. `train.a.max_steps=1000 data.num_workers=8` (put them **before** `--only`/`--force`, which take several names) |
 
+**Everything in one file** (environment setup → checks → data → MLIP install → training → evaluation → generation):
+
+```bash
+bash run_all.sh                                    # Li, 3.6 V, 150 mAh/g at the end
+ION=Na VOLTAGE=3.0 CAPACITY=120 bash run_all.sh
+```
+
 Per-stage commands, cloud setup and moving data between machines: **[docs/RUNBOOK.md](docs/RUNBOOK.md)**.
 
 **Caching.** A stage is skipped when its outputs exist and its hash is unchanged. The hash covers the stage's config sub-tree plus the hashes of the stages before it, so changing `data.clean.*` reruns `clean` and every stage after it.

@@ -31,8 +31,15 @@ def lattice_check(s, lcfg) -> tuple[bool, str]:
     vpa = abs(s.lattice.volume) / len(s)
     if not lcfg.min_vol_per_atom <= vpa <= lcfg.max_vol_per_atom:
         return False, "lattice_density"
+    # pymatgen's Niggli search enumerates every lattice point within the longest edge; on a skewed
+    # cell that is millions of points and can crash at C level (not catchable). LLL first shortens
+    # the edges (cheap, always terminates); then bound the search size before running Niggli.
     try:
-        red = s.lattice.get_niggli_reduced_lattice()
+        lll = s.lattice.get_lll_reduced_lattice()
+        r = max(lll.abc) * 1.2
+        if 4.0 / 3.0 * np.pi * r ** 3 / abs(lll.volume) > lcfg.max_search_points:
+            return False, "lattice_degenerate"
+        red = lll.get_niggli_reduced_lattice()
     except (MemoryError, ValueError, ArithmeticError, np.linalg.LinAlgError):
         return False, "lattice_degenerate"
     L = red.matrix

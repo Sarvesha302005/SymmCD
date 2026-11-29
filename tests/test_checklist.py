@@ -191,6 +191,24 @@ def test_x1_degenerate_cell_is_rejected_without_niggli(cfg):
     assert lattice_check(s, cfg.infer.screen.lattice) == (False, "lattice_density")
 
 
+def test_x1_skewed_cells_never_reach_an_unbounded_niggli_search(cfg):
+    """A sheared normal cell still passes (LLL undoes the shear); a cell whose lattice search would be
+    huge is rejected as degenerate instead of crashing inside pymatgen."""
+    from omegaconf import OmegaConf
+    from pymatgen.core import Lattice, Structure
+
+    from src.infer.screen import lattice_check
+
+    rng = np.random.default_rng(0)
+    sheared = Lattice([[10.0, 0, 0], [0, 10.0, 0], [3000.0, 2000.0, 10.0]])     # = 10 Å cube, badly sheared
+    s = Structure(sheared, ["O"] * 50, rng.random((50, 3)))
+    assert lattice_check(s, cfg.infer.screen.lattice) == (True, "ok")
+
+    loose = OmegaConf.merge(cfg.infer.screen.lattice, {"max_vol_per_atom": 1.0e4})
+    needle = Structure(Lattice([[2000.0, 0, 0], [0, 2000.0, 0], [0, 0, 0.05]]), ["O"] * 48, rng.random((48, 3)))
+    assert lattice_check(needle, loose) == (False, "lattice_degenerate")
+
+
 # ----------------------------------------------------------------------------- x4
 def test_x4_known_stable_compound_is_on_the_hull(tmp_path):
     import pandas as pd

@@ -11,6 +11,29 @@ download → energy_check → clean → merge → voltage_mining → label → s
 Every stage skips itself when its outputs exist and its settings haven't changed, so rerunning
 a command is safe. It picks up after the last finished stage.
 
+## One file for everything: `run_all.sh`
+
+```bash
+bash run_all.sh                                    # setup → checks → data → MLIP → train A, B → evaluate → generate
+ION=Na VOLTAGE=3.0 CAPACITY=120 bash run_all.sh    # different generation request
+SMOKE=1 bash run_all.sh                            # same script on tiny fixtures (no download, CPU): tests the wiring
+```
+
+| Step | What it does |
+|---|---|
+| 0 setup | creates `.venv`, installs CUDA PyTorch (`TORCH_INDEX`, default `cu121`) and `requirements.txt` |
+| 1 checks | `pytest` and `run_pipeline.py --smoke` (skip with `SKIP_CHECKS=1`) |
+| 2 data | stages 1–8, `download` → `counts`, using all CPU cores (`WORKERS`) |
+| 3 MLIP | reads the choice from `reports/energy_check.json` and installs that package (or set `MLIP=`) |
+| 4 training | `train_a` → `train_b` |
+| 5 evaluation | `evaluate` |
+| 6 generation | `generate.py` for `ION` / `VOLTAGE` / `CAPACITY` (`N`, `TOP_K`) |
+
+Other settings: `EXTRA="model.hidden=512 train.a.batch_size=32"` passes overrides to every step,
+`SKIP_SETUP=1` uses the current environment, and `HF_HOME` moves the download cache. Everything is
+logged to `reports/run_all.log`. Rerunning after a stop continues from the last finished stage.
+The sections below run the same steps one at a time.
+
 ---
 
 ## 1. Set up a fresh machine

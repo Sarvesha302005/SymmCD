@@ -43,6 +43,7 @@ infer:
       max_vol_per_atom: 60.0   # Å^3
       min_height: 1.5          # Å, thinnest perpendicular cell height
       max_aspect: 30.0         # longest edge / thinnest height
+      max_search_points: 200000   # skip Niggli (reject as degenerate) if its lattice-point search would exceed this
     check_charge_balance: true
     use_smact: true            # falls back to pymatgen oxidation-state guesses if smact is missing
     require_ion: true
