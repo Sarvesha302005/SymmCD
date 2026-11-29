@@ -12,7 +12,7 @@ from src.infer.mlip import resolve_mlip_name
 from src.infer.rank import passes_all, rank_candidates
 from src.infer.screen import Screener, records_table
 from src.model.symmcd.dataset import COND_FIELDS, SOURCE_INDEX
-from src.model.symmcd.io import decode, load_checkpoint, resolve_device
+from src.model.symmcd.io import decode_with_reason, load_checkpoint, resolve_device
 from src.utils.logging import get_logger
 
 log = get_logger("generate")
@@ -38,19 +38,38 @@ def condition_tensors(model, n: int, ion: str | None, voltage: float | None, cap
 
 
 def sample_structures(model, n: int, ion, voltage, capacity, icfg, guidance: float, use_source_token: bool,
-                      seed: int = 0) -> list:
+                      seed: int = 0, required_ion: str | None = None, max_primitive_atoms: int | None = None,
+                      with_meta: bool = False):
+    """Sample and decode ``n`` structures (None where decoding fails).
+
+    ``ion``/``voltage``/``capacity`` are the conditions (None = unconditional). ``required_ion`` is a
+    hard sampler constraint applied whether or not the model is conditioned (``infer.enforce_ion``),
+    so the unconditional baseline gets it too. With ``with_meta`` also returns the sampled space
+    group and the decode reason of every sample.
+    """
+    from pymatgen.core import Element
+
     gen_dev = model.lat_mean.device
     g = torch.Generator(device=gen_dev).manual_seed(seed)
-    out = []
+    budget = int(icfg.max_primitive_atoms if max_primitive_atoms is None else max_primitive_atoms)
+    ion_z = Element(required_ion).Z if (required_ion and bool(icfg.enforce_ion)) else None
+    sg_override = None if icfg.sg_override is None else int(icfg.sg_override)
+    out, reasons, sgs = [], [], []
     bs = int(icfg.batch_size)
     for start in range(0, n, bs):
         m = min(bs, n - start)
         cv, cp = condition_tensors(model, m, ion, voltage, capacity, icfg, use_source_token)
         samples = model.sample(m, cv, cp, steps=int(icfg.sample_steps), guidance=guidance,
                                temperature=float(icfg.temperature), sg_temperature=float(icfg.sg_temperature),
-                               generator=g)
-        out.extend(decode(s, int(icfg.max_atoms)) for s in samples)
-    return out
+                               sg_guidance=float(icfg.sg_guidance), sg_override=sg_override,
+                               max_primitive_atoms=budget, ion_z=ion_z,
+                               corrector_step_lr=float(icfg.corrector_step_lr), generator=g)
+        for s in samples:
+            st, why = decode_with_reason(s, budget)
+            out.append(st)
+            reasons.append(why)
+            sgs.append(s["sg"])
+    return (out, {"decode_reasons": reasons, "sg": sgs}) if with_meta else out
 
 
 def request_id(ion, voltage, capacity) -> str:
@@ -76,14 +95,15 @@ def run_request(cfg, paths, ion: str, voltage: float, capacity: float, n: int | 
         model, use_source_token = load_generator(cfg, paths)
     screener = screener or Screener(cfg, paths, resolve_mlip_name(icfg, paths))
     t0 = time.time()
-    structs = sample_structures(model, n, ion if guidance > 0 else None, voltage if guidance > 0 else None,
-                                capacity if guidance > 0 else None, icfg, guidance, bool(use_source_token),
-                                seed=int(cfg.seed))
+    structs, meta = sample_structures(model, n, ion if guidance > 0 else None, voltage if guidance > 0 else None,
+                                      capacity if guidance > 0 else None, icfg, guidance, bool(use_source_token),
+                                      seed=int(cfg.seed), required_ion=ion, with_meta=True)
     req = {"ion": ion, "voltage": float(voltage), "capacity": float(capacity), "n": n, "top_k": top_k,
            "guidance": guidance}
-    recs = screener.screen(structs, ion, req)
+    recs = screener.screen(structs, ion, req, decode_reasons=meta["decode_reasons"])
     ranked = rank_candidates(recs, float(voltage), require_all=bool(icfg.require_all_checks))[:top_k]
-    result = {"request": req, "records": recs, "top": ranked, "seconds": round(time.time() - t0, 1)}
+    result = {"request": req, "records": recs, "top": ranked, "seconds": round(time.time() - t0, 1),
+              "generated_sg": meta["sg"]}
     if write:
         write_outputs(result, out_dir or (paths.outputs / request_id(ion, voltage, capacity)))
     return result

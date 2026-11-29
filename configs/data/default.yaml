@@ -1,0 +1,144 @@
+data:
+  source_mode: hf                  # hf (real download) | fixtures (smoke)
+  fixtures_dir: tests/fixtures
+  num_workers: 16
+
+  # working ions and their charge (valence) used for voltage / capacity
+  ions: {Li: 1, Na: 1, K: 1, Mg: 2, Ca: 2, Zn: 2, Al: 3, Rb: 1, Cs: 1, Y: 3}
+
+  lemat:
+    bulk_repo: LeMaterial/LeMat-Bulk
+    bulk_config: compatible_pbe
+    hull_repo: LeMaterial/LeMat-Bulk-DFT-Hull-All
+    hull_config: null
+    bulk_columns: [immutable_id, lattice_vectors, cartesian_site_positions, species_at_sites, elements, nsites,
+                   chemical_formula_reduced, energy, functional, cross_compatibility, entalpic_fingerprint,
+                   dimension_types, nperiodic_dimensions]
+    hull_columns: [immutable_id, nsites, dft_hull, true_energy,
+                   mace_mp_hull, mace_omat_hull, orb_conserv_inf_hull, orb_direct_20_hull, uma_hull,
+                   mace_mp_energy, mace_omat_energy, orb_conserv_inf_energy, orb_direct_20_energy, uma_energy]
+    mlip_hull_columns: [mace_mp_hull, mace_omat_hull, orb_conserv_inf_hull, orb_direct_20_hull, uma_hull]
+
+  download:
+    hf_cache_dir: null             # null = HF default (set HF_HOME to move it); not part of the stage hash
+    max_rows: null                 # e.g. 200000 for a partial run (streams only those rows)
+    rows_per_shard: 250000
+
+  egnome:
+    local_dir: null                # an existing local copy (e.g. ../test_suite/battery-gnome) is copied instead
+    archive_url: https://github.com/paolodeangelis/Energy-GNoME/archive/refs/heads/main.zip
+    # Real layout (checked on the GitHub repo, main branch): one table per ion at
+    #   data/final/cathodes/<cathode type>/<ion>/candidates.json   (pandas column-oriented JSON)
+    #   CIFs at                .../<ion>/cif/<Material Id>.CIF
+    # Working Ion, Cathode Type, File and _folder_path are derived from that path.
+    json_glob: "candidates.json"   # searched recursively
+    json_require_dir: cathodes     # the archive also has perovskite/thermoelectric candidates.json
+    json_cif_subdir: cif
+    csv_glob: "cathode*.csv"       # flat CSV tables with File/_folder_path columns (in-repo fixtures)
+    cif_root: .                    # CSV rows: CIF = <egnome_dir>/<cif_root>/<_folder_path>/<File><ext>
+    cif_extensions: [".CIF", ".cif"]
+    # snake_case name -> header (checked against the real tables: all present)
+    columns:
+      material_id: Material Id
+      composition: Composition
+      crystal_system: Crystal System
+      formation_energy: Formation Energy (eV/atom)
+      formula: Formula
+      voltage: Average Voltage (V)
+      voltage_std: Average Voltage (deviation) (V)
+      confidence: AI-experts confidence (-)
+      confidence_std: AI-experts confidence (deviation) (-)
+      max_volume_expansion: Max Volume expansion (-)
+      max_volume_expansion_std: Max Volume expansion (deviation) (-)
+      stability_charge: Stability charge (eV/atom)
+      stability_charge_std: Stability charge (deviation) (eV/atom)
+      stability_discharge: Stability discharge (eV/atom)
+      stability_discharge_std: Stability discharge (deviation) (eV/atom)
+      capacity_grav: Gravimetric capacity (mAh/g)
+      cathode_type: Cathode Type
+      working_ion: Working Ion
+      file: File
+      folder_path: _folder_path
+    # verified on the real Li table: median 0.033, max 0.14, so the column is a ratio (5% == 0.05)
+    volume_expansion_unit: ratio   # ratio | percent
+    allowed_cathode_types: [insertion, intercalation]
+    max_stability_charge: 0.1      # eV/atom (training filter)
+    drop_confidence_quantile: 0.25 # drop bottom 25% of AI-experts confidence
+    confidence_quantile_by: global # global | ion
+
+  energy_check:
+    energy_equal_tol: 1.0e-4       # eV/atom; |true_energy - energy| above this => corrections present
+    plausible_epa: [-15.0, 0.0]    # eV/atom range if `energy` is eV/cell
+    known_stable: [LiCoO2, LiFePO4, MgO, NaCl, Li2O, Al2O3, Li]
+    known_stable_tol: 0.02         # eV/atom
+    mlip_eval_max_hull: 0.5        # rows used to rank MLIPs
+    mlip_metric: mae
+    mlip_fallback: mace_mp
+    merge_gap_threshold: 0.03      # eV/atom: merge sources if mean |gap| below, else source token
+    source_token_if_no_overlap: true
+    energy_field: energy           # energy | true_energy (used by voltage mining)
+    overlap_max_per_formula: 5
+    overlap_max_egnome: 25000
+    matcher: {ltol: 0.2, stol: 0.3, angle_tol: 5.0}
+
+  clean:
+    allowed_functionals: [pbe]     # empty list => no functional filter
+    min_e_hull: -0.05              # eV/atom (numerical tolerance below the hull)
+    max_e_hull: 0.5                # eV/atom (hull outliers above are dropped)
+    max_nsites: 100                # raw cell
+    min_dist: 0.5                  # Å
+    drop_noble_gases: true
+    drop_f_block: true
+    extra_forbidden_elements: []
+    symprec: 0.1
+    batch_size: 50000              # rows read per parquet batch
+    chunk_size: 500                # rows per worker task
+
+  merge:
+    unique_ids_path: null          # optional CSV of LeMat-BulkUnique immutable_ids
+    max_candidates_per_formula: 50
+    matcher: {ltol: 0.2, stol: 0.3, angle_tol: 5.0}
+
+  mining:
+    energy_field: energy           # energy | true_energy (open check, see reports/energy_check.md)
+    max_hull_discharged: 0.1       # eV/atom
+    max_hull_charged: 0.2          # eV/atom
+    max_group_size: 60
+    allow_partial_hosts: true
+    matcher: {ltol: 0.2, stol: 0.3, angle_tol: 5.0}
+    max_delta_vol: 0.20            # reject pairs with volume change > 20%
+    min_voltage: 0.0
+    max_voltage: 8.0
+    inspect_oxide_above: 6.0
+    inspect_oxide_below: 1.0
+    use_insertion_electrode: true
+    crosscheck_tol: 0.01           # V
+    sanity_checks:
+      - {discharged: LiFePO4, charged: FePO4, ion: Li, range: [3.4, 3.5]}
+      - {discharged: LiCoO2, charged: CoO2, ion: Li, range: [3.9, 4.0]}
+      - {discharged: LiMn2O4, charged: MnO2, ion: Li, range: [4.0, 4.1]}
+
+  label:
+    overlap_fill_from_egnome: true # LeMat overlap row w/o mined pair gets tagged egnome_ml labels
+    weights:
+      lemat_dft: 1.0
+      cross_source_factor: 0.5     # cross-database LeMat pairs
+      egnome_base: 0.3
+      confidence_range: [0.5, 1.0]
+      spread_alpha: 1.0
+      min_weight: 0.02
+
+  split:
+    key: framework_chemsys         # framework_chemsys | chemsys
+    heldout_frac: 0.10
+    val_frac: 0.05
+
+  counts:
+    voltage_histogram: true
+    voltage_bins: [0.0, 0.5, 1.0, 1.5, 2.0, 2.5, 3.0, 3.5, 4.0, 4.5, 5.0, 6.0, 10.0]
+
+  featurize:
+    max_nsites: 60                 # rows above are not featurized (Regime A further restricts to 20)
+    symprec: 0.1
+    max_asym_sites: ${model.max_asym_sites}
+    chunk_size: 2000

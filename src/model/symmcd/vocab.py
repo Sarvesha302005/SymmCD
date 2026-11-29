@@ -46,20 +46,24 @@ class WyckoffVocab:
         return self.index.get(k.token_key)
 
     def arrays(self) -> dict[str, np.ndarray]:
+        """Per-token tables. ``mult`` = atoms per conventional cell; ``dof`` = free coordinates (0 = fixed point)."""
         V = len(self)
         P = np.tile(np.eye(3), (V, 1, 1)).astype(np.float32)
         p = np.zeros((V, 3), dtype=np.float32)
         sg = np.zeros(V, dtype=np.int64)
+        mult = np.zeros(V, dtype=np.int64)
+        dof = np.full(V, 3, dtype=np.int64)
         allowed = np.zeros((N_SPACEGROUPS + 1, V), dtype=bool)
-        allowed[:, WY_NULL] = True
         for i, t in enumerate(self.tokens):
             j = i + 2
             P[j] = np.asarray(t["P"]).reshape(3, 3)
             p[j] = t["p"]
             sg[j] = t["sg"]
+            mult[j] = t["mult"]
+            dof[j] = int(round(float(np.trace(P[j]))))       # rank of an idempotent projection
             allowed[t["sg"], j] = True
         sg_has = allowed[:, 2:].any(axis=1)
-        return {"P": P, "p": p, "sg": sg, "allowed": allowed, "sg_has_tokens": sg_has}
+        return {"P": P, "p": p, "sg": sg, "mult": mult, "dof": dof, "allowed": allowed, "sg_has_tokens": sg_has}
 
     def to_json(self) -> str:
         return json.dumps({"tokens": self.tokens})

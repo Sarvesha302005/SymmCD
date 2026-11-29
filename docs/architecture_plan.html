@@ -1,0 +1,505 @@
+<title>Cathode Generator Architecture</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap">
+<style>
+/* Layout: one reading column; the pipeline is drawn as three phase bands of stage chips, then each phase is explained top to bottom, with the generative model given the most room. */
+:root {
+  --bg: #f5f7f8;
+  --surface: #ffffff;
+  --fg: #16201f;
+  --muted: #536260;
+  --line: #d6dfdd;
+  --accent: #0e7469;
+  --data: #7c4a12;
+  --model: #0e7469;
+  --infer: #3f3ec2;
+  --data-tint: #f8efe3;
+  --model-tint: #e5f3f1;
+  --infer-tint: #ecebfb;
+  --code-bg: #edf1f0;
+  --good: #166534;
+  --warn: #92400e;
+  --font-display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
+  --font-body: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0f1514; --surface: #161e1d; --fg: #e3ebe9; --muted: #9babA7; --line: #2a3634; --accent: #4fd1c1;
+    --data: #f0b46a; --model: #4fd1c1; --infer: #a9a8ff;
+    --data-tint: #2a2014; --model-tint: #132b28; --infer-tint: #1d1d38; --code-bg: #1c2625;
+    --good: #86efac; --warn: #fcd34d; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0f1514; --surface: #161e1d; --fg: #e3ebe9; --muted: #9babA7; --line: #2a3634; --accent: #4fd1c1;
+  --data: #f0b46a; --model: #4fd1c1; --infer: #a9a8ff;
+  --data-tint: #2a2014; --model-tint: #132b28; --infer-tint: #1d1d38; --code-bg: #1c2625;
+  --good: #86efac; --warn: #fcd34d; color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+body {
+  background: var(--bg); color: var(--fg); font: 400 15px/1.62 var(--font-body);
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 0 4rem;
+}
+main { max-width: 72rem; margin: 0 auto; display: grid; gap: 3.25rem; }
+h1, h2, h3, h4 { font-family: var(--font-display); line-height: 1.2; margin: 0; text-wrap: balance; }
+h1 { font-size: clamp(1.9rem, 4vw, 2.6rem); font-weight: 700; }
+h2 { font-size: 1.6rem; font-weight: 600; }
+h3 { font-size: 1.15rem; font-weight: 600; }
+h4 { font-size: 1rem; font-weight: 600; }
+p { margin: 0; }
+a { color: var(--accent); }
+a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 3px; }
+code { font-family: var(--font-mono); font-size: 0.86em; background: var(--code-bg); padding: 0.08em 0.35em; border-radius: 4px; }
+pre { margin: 0; overflow-x: auto; background: var(--code-bg); border-radius: 8px; padding: 0.9rem 1rem; font: 400 0.84rem/1.6 var(--font-mono); }
+pre code { background: none; padding: 0; font-size: inherit; }
+.prose { max-width: 70ch; display: grid; gap: 0.75rem; }
+.muted { color: var(--muted); }
+.eyebrow { font: 500 0.74rem/1 var(--font-mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+
+header.top { padding-block: 2.5rem 0; display: grid; gap: 1rem; }
+.lede { color: var(--muted); max-width: 72ch; }
+.cmd { display: grid; gap: 0.4rem; max-width: 46rem; }
+nav.toc { display: flex; flex-wrap: wrap; gap: 0.45rem; }
+nav.toc a { text-decoration: none; font-size: 0.86rem; padding: 0.35rem 0.75rem; border: 1px solid var(--line); border-radius: 999px; color: var(--fg); background: var(--surface); }
+nav.toc a:hover { border-color: var(--accent); }
+
+section { display: grid; gap: 1.4rem; }
+.sec-head { display: grid; gap: 0.45rem; padding-bottom: 0.7rem; border-bottom: 2px solid var(--line); }
+.block { display: grid; gap: 0.8rem; min-width: 0; }
+
+/* pipeline map */
+.map { display: grid; gap: 0.9rem; }
+.phase { border-radius: 10px; padding: 0.9rem 1rem; display: grid; gap: 0.6rem; }
+.phase.data { background: var(--data-tint); }
+.phase.model { background: var(--model-tint); }
+.phase.infer { background: var(--infer-tint); }
+.phase-title { display: flex; flex-wrap: wrap; gap: 0.5rem 1rem; align-items: baseline; }
+.phase-title b { font-family: var(--font-display); font-size: 1rem; }
+.phase.data .phase-title b { color: var(--data); }
+.phase.model .phase-title b { color: var(--model); }
+.phase.infer .phase-title b { color: var(--infer); }
+.chips { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; }
+.chip { background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 0.4rem 0.6rem; font-size: 0.84rem; display: grid; gap: 0.05rem; min-width: 0; }
+.chip .n { font: 500 0.7rem/1 var(--font-mono); color: var(--muted); }
+.chip b { font-family: var(--font-mono); font-weight: 500; font-size: 0.82rem; }
+.arrow { color: var(--muted); font-size: 0.95rem; }
+
+/* tables */
+.tw { overflow-x: auto; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+table { border-collapse: collapse; width: 100%; min-width: 44rem; font-size: 0.88rem; }
+th, td { text-align: left; vertical-align: top; padding: 0.55rem 0.75rem; border-bottom: 1px solid var(--line); }
+tr:last-child td, tr:last-child th { border-bottom: 0; }
+thead th { font: 600 0.75rem/1.3 var(--font-body); letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); background: var(--bg); }
+tbody th { font-weight: 600; white-space: nowrap; }
+td.num { font-variant-numeric: tabular-nums; }
+
+/* stage cards */
+.stages { display: grid; gap: 0.8rem; }
+.stage { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 0.95rem 1.05rem; display: grid; gap: 0.5rem; min-width: 0; }
+.stage-top { display: flex; flex-wrap: wrap; gap: 0.4rem 0.9rem; align-items: baseline; }
+.stage-top .num { font: 600 0.78rem/1 var(--font-mono); color: var(--muted); }
+.stage-top h4 { font-family: var(--font-mono); font-size: 0.98rem; }
+.stage-top .io { font-size: 0.82rem; color: var(--muted); }
+.stage ul { margin: 0; padding-left: 1.15rem; display: grid; gap: 0.25rem; font-size: 0.9rem; }
+
+/* generative model */
+.factor { font: 500 1rem/1.7 var(--font-mono); background: var(--model-tint); border-radius: 8px; padding: 0.9rem 1rem; overflow-x: auto; }
+.grid2 { display: grid; gap: 0.9rem; grid-template-columns: repeat(auto-fit, minmax(20rem, 1fr)); }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 0.95rem 1.05rem; display: grid; gap: 0.55rem; align-content: start; min-width: 0; }
+.card ul { margin: 0; padding-left: 1.15rem; display: grid; gap: 0.3rem; font-size: 0.9rem; }
+.card p { font-size: 0.92rem; }
+.tag { justify-self: start; font: 600 0.7rem/1 var(--font-mono); letter-spacing: 0.06em; text-transform: uppercase; padding: 0.3rem 0.5rem; border-radius: 4px; background: var(--model-tint); color: var(--model); }
+.guarantees { display: grid; gap: 0.6rem; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); }
+.guarantee { border-left: 3px solid var(--model); padding: 0.35rem 0.8rem; font-size: 0.9rem; background: var(--surface); border-radius: 0 6px 6px 0; }
+.guarantee b { display: block; font-family: var(--font-display); }
+
+footer { color: var(--muted); font-size: 0.85rem; border-top: 1px solid var(--line); padding-top: 1rem; max-width: 72ch; }
+</style>
+
+<main>
+  <header class="top">
+    <span class="eyebrow">System architecture · from raw data to ranked cathode structures</span>
+    <h1>Cathode Generator Architecture</h1>
+    <p class="lede">How the system turns two public materials datasets into a generative model that takes a working ion, a target voltage and a target capacity, and returns the top 5 novel, stable cathode structures as CIF files. The system runs as one fixed sequence of stages, each with defined inputs and outputs. The generative model (section 3) is explained in the most detail.</p>
+    <nav class="toc" aria-label="Sections">
+      <a href="#map">1 · Pipeline overview</a>
+      <a href="#data">2 · Data preparation</a>
+      <a href="#model">3 · Generative model</a>
+      <a href="#infer">4 · Generation and screening</a>
+      <a href="#eval">5 · Evaluation</a>
+      <a href="#settings">6 · Key settings</a>
+      <a href="#status">7 · Status</a>
+    </nav>
+  </header>
+
+  <!-- ===================================================== 1 MAP -->
+  <section id="map">
+    <div class="sec-head">
+      <span class="eyebrow">Section 1</span>
+      <h2>Pipeline overview</h2>
+      <p class="muted">Eleven stages in a fixed order, plus generation on request. A stage is skipped when its outputs already exist and its settings haven't changed, so the pipeline can be stopped and resumed at any stage.</p>
+    </div>
+    <div class="map">
+      <div class="phase data">
+        <div class="phase-title"><b>Data preparation</b><span class="muted">two datasets → one labelled, split master table</span></div>
+        <div class="chips">
+          <div class="chip"><span class="n">1</span><b>Ingest</b></div><span class="arrow">→</span>
+          <div class="chip"><span class="n">2</span><b>Energy check</b></div><span class="arrow">→</span>
+          <div class="chip"><span class="n">3</span><b>Clean</b></div><span class="arrow">→</span>
+          <div class="chip"><span class="n">4</span><b>Merge</b></div><span class="arrow">→</span>
+          <div class="chip"><span class="n">5</span><b>Voltage mining</b></div><span class="arrow">→</span>
+          <div class="chip"><span class="n">6</span><b>Label</b></div><span class="arrow">→</span>
+          <div class="chip"><span class="n">7</span><b>Split</b></div><span class="arrow">→</span>
+          <div class="chip"><span class="n">8</span><b>Counts</b></div>
+        </div>
+        <span class="muted" style="font-size:0.84rem">Result: a master table of ≈ 0.6–1M unique structures, ≈ 25k of them cathodes with electrochemical labels</span>
+      </div>
+      <div class="phase model">
+        <div class="phase-title"><b>Generative model</b><span class="muted">encode → pretrain → condition</span></div>
+        <div class="chips">
+          <div class="chip"><span class="n">9</span><b>Pretraining</b><span class="muted" style="font-size:0.78rem">all small crystals, ≤ 20 sites</span></div><span class="arrow">→</span>
+          <div class="chip"><span class="n">10</span><b>Conditional fine-tuning</b><span class="muted" style="font-size:0.78rem">cathodes, with ion / voltage / capacity</span></div>
+        </div>
+        <span class="muted" style="font-size:0.84rem">Result: a pretrained model and a cathode-conditioned model</span>
+      </div>
+      <div class="phase infer">
+        <div class="phase-title"><b>Generation and evaluation</b><span class="muted">sample → screen → rank → measure</span></div>
+        <div class="chips">
+          <div class="chip"><span class="n">on request</span><b>Generate</b><span class="muted" style="font-size:0.78rem">1,000 samples → screen → top 5 CIFs</span></div><span class="arrow">→</span>
+          <div class="chip"><span class="n">11</span><b>Evaluate</b><span class="muted" style="font-size:0.78rem">held-out requests vs an unconditional baseline</span></div>
+        </div>
+        <span class="muted" style="font-size:0.84rem">Result: ranked candidate cathodes with a property report; an evaluation report</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================================================== 2 DATA -->
+  <section id="data">
+    <div class="sec-head">
+      <span class="eyebrow">Section 2</span>
+      <h2>Data preparation</h2>
+      <p class="muted">Two sources of different quality: LeMat (DFT calculations: structures and energies) and Energy-GNoME (machine-learning predictions of cathode properties). Every row keeps a source tag, so DFT and ML values are never mixed silently.</p>
+    </div>
+    <div class="stages">
+      <div class="stage">
+        <div class="stage-top"><span class="num">1</span><h4>Ingest</h4><span class="io">→ raw copies of the three datasets</span></div>
+        <ul>
+          <li>LeMat-Bulk (PBE-compatible subset, ~5.3M structures with DFT energies), LeMat-Bulk-DFT-Hull-All (energy above the convex hull for each structure, joined by ID), and the Energy-GNoME cathode set (20,454 entries, 9 working ions).</li>
+          <li>Row counts are recorded. A small hand-written set of synthetic structures can stand in for the real data to test the whole pipeline without downloading anything.</li>
+        </ul>
+      </div>
+      <div class="stage">
+        <div class="stage-top"><span class="num">2</span><h4>Energy check</h4><span class="io">→ decisions used downstream</span></div>
+        <ul>
+          <li>Confirms the DFT functional and energy corrections, and compares LeMat's hull values with Energy-GNoME's predicted stability on structures present in both. If the mean gap is ≥ 0.03 eV/atom, the data source becomes an extra condition for the model.</li>
+          <li>Chooses the one machine-learned interatomic potential (MLIP) used for every later relaxation: the one whose predicted hull values best match DFT.</li>
+        </ul>
+      </div>
+      <div class="stage">
+        <div class="stage-top"><span class="num">3</span><h4>Clean and standardise</h4><span class="io">→ clean structures</span></div>
+        <ul>
+          <li>LeMat: PBE only, fully 3D, hull between −0.05 and 0.5 eV/atom, no noble gases or f-block elements, ≤ 100 atoms, every pair of atoms ≥ 0.5 Å apart.</li>
+          <li>Energy-GNoME: intercalation cathodes only, charged-state stability ≤ 0.1 eV/atom, the 25% least confident predictions dropped, volume expansion converted to a ratio.</li>
+          <li>Every structure is symmetrised (tolerance 0.1 Å), reduced to its primitive cell and put in a standard (Niggli) form. Every rejection is counted by reason.</li>
+        </ul>
+      </div>
+      <div class="stage">
+        <div class="stage-top"><span class="num">4</span><h4>Merge and deduplicate</h4><span class="io">→ one row per unique structure</span></div>
+        <ul>
+          <li>Within LeMat: one row per structure fingerprint, keeping the most stable. Within Energy-GNoME: one row per material and ion.</li>
+          <li>Across sources: structures with the same formula are compared geometrically. A structure in both keeps the LeMat DFT values; the Energy-GNoME values are attached separately for error analysis.</li>
+        </ul>
+      </div>
+      <div class="stage">
+        <div class="stage-top"><span class="num">5</span><h4>Voltage mining</h4><span class="io">→ charged / discharged pairs with DFT voltages</span></div>
+        <ul>
+          <li>Following the Materials Project voltage-mining protocol: remove the working ion, group structures that share a host framework, match hosts geometrically, and form insertion pairs (e.g. LiFePO₄ / FePO₄).</li>
+          <li>Average voltage: <strong>V = −[E(Ion<sub>x</sub>Host) − E(Host) − x·E(Ion metal)] / (z·x)</strong>. Both ends must use the same DFT+U setting; the ion-metal reference (e.g. bcc Li) comes from the same dataset.</li>
+          <li>Pairs with a volume change above 20% are rejected, and oxides above 6 V or below 1 V are flagged. Sanity targets: LiFePO₄ 3.4–3.5 V, LiCoO₂ 3.9–4.0 V, LiMn₂O₄ 4.0–4.1 V.</li>
+        </ul>
+      </div>
+      <div class="stage">
+        <div class="stage-top"><span class="num">6</span><h4>Label and weight</h4><span class="io">→ the master table</span></div>
+        <ul>
+          <li>One row per structure, with working ion, voltage, capacity, discharged and charged stability, volume change, source and whether it's a cathode.</li>
+          <li>Each row gets a training weight reflecting how much to trust its labels: DFT 1.0 (0.5 for pairs spanning two databases); ML predictions 0.3 × confidence, reduced further when the prediction's uncertainty is large, never below 0.02.</li>
+        </ul>
+      </div>
+      <div class="stage">
+        <div class="stage-top"><span class="num">7</span><h4>Split</h4><span class="io">→ train / validation / held-out</span></div>
+        <ul>
+          <li>Split by <strong>chemical system of the host framework</strong> (working ion removed), so a lithiated cathode and its delithiated host always land together. 10% held out for evaluation, 5% for validation; no chemical system appears in two splits.</li>
+        </ul>
+      </div>
+      <div class="stage">
+        <div class="stage-top"><span class="num">8</span><h4>Counts report</h4><span class="io">→ data summary before training</span></div>
+        <ul>
+          <li>Rows per ion, DFT vs ML, voltage range and distribution per ion. Produced before any training starts.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================================================== 3 MODEL -->
+  <section id="model">
+    <div class="sec-head">
+      <span class="eyebrow">Section 3</span>
+      <h2>Generative model</h2>
+      <p class="muted">A symmetry-aware joint diffusion model (SymmCD family). It generates only the unique atoms of a crystal under a space group, uses a message-passing graph neural network as its denoiser, and injects the target electrochemistry into every layer.</p>
+    </div>
+
+    <!-- 3.1 representation -->
+    <div class="block">
+      <h3>3.1 · How a crystal is represented</h3>
+      <div class="prose">
+        <p>The model never handles all the atoms of a cell. A crystal is described by its <strong>space group</strong> (its symmetry pattern, one of 230) and its <strong>asymmetric unit</strong>: the smallest set of atoms from which the symmetry rebuilds the whole cell. LiFePO₄ has 28 atoms per cell but only 7 unique ones; LiCoO₂ has 12 but only 3.</p>
+        <p>Each structure is put in the standard setting of its space group, one representative atom is kept per set of symmetry copies, and each representative gets a <strong>Wyckoff label</strong> naming the kind of symmetric position it occupies (general, on a plane, on an axis, or a fixed point). Structures whose description is inconsistent, or that use a Wyckoff label never seen in training, are left out and counted. The set of labels the model knows is built from the training split only, so held-out structures can't shape it.</p>
+      </div>
+      <div class="tw"><table>
+        <thead><tr><th>Part of a crystal</th><th>Size</th><th>What it holds</th></tr></thead>
+        <tbody>
+          <tr><th>Space group</th><td>1</td><td>Symmetry pattern, 1–230</td></tr>
+          <tr><th>Site count</th><td>1</td><td>Number of unique sites (1–24)</td></tr>
+          <tr><th>Element per site</th><td>up to 24</td><td>The element of each unique site. Unused slots are marked empty; a hidden element (noise) is marked with a MASK symbol</td></tr>
+          <tr><th>Wyckoff label per site</th><td>up to 24</td><td>Each label carries a formula that moves any point onto its allowed position, its multiplicity (copies per cell) and its number of free coordinates (0–3)</td></tr>
+          <tr><th>Positions</th><td>up to 24 × 3</td><td>Fractional coordinates of each unique site, in [0, 1)</td></tr>
+          <tr><th>Cell</th><td>6</td><td>A k-vector: the cell matrix is the matrix exponential of a weighted sum of six fixed symmetric matrices. Every k gives a valid cell, and crystal-system rules become masks (e.g. cubic: only one component free)</td></tr>
+          <tr><th>Conditions</th><td>6 + flags</td><td>Working ion, voltage, capacity, stability, volume change, data source, each with a flag saying whether it's given</td></tr>
+          <tr><th>Weight</th><td>1</td><td>How much to trust this row's labels (from data preparation)</td></tr>
+        </tbody>
+      </table></div>
+    </div>
+
+    <!-- 3.2 factorization -->
+    <div class="block">
+      <h3>3.2 · What the model learns: one probability, factored in three parts</h3>
+      <div class="factor">p(crystal | request) = p(space group | request) · p(site count | request, space group) · p(Wyckoff labels, elements, positions, cell | request, space group, count)</div>
+      <div class="grid2">
+        <div class="card"><span class="tag">part 1</span><h4>Space group</h4><p>A classifier on the encoded request, trained with cross-entropy. At generation a group is <em>sampled</em> from its probabilities rather than taking the most likely one, so one request can give several symmetries. Only groups the model has seen labels for can be drawn.</p></div>
+        <div class="card"><span class="tag">part 2</span><h4>Site count</h4><p>A second classifier on the request plus the chosen space group. Before sampling, counts that couldn't fit within the size limit are excluded, using the cheapest possible way to fill that many sites in that group.</p></div>
+        <div class="card"><span class="tag">part 3</span><h4>Everything else: diffusion</h4><p>Given the group and count, the Wyckoff labels, elements, positions and cell are generated <em>together</em> by diffusion: a learned network removes noise from all of them over 500 steps, so each adapts to the others.</p></div>
+      </div>
+    </div>
+
+    <!-- 3.3 forward processes -->
+    <div class="block">
+      <h3>3.3 · The noising processes</h3>
+      <div class="prose"><p>Time runs from t = 0 (clean crystal) to t = 1 (pure noise). In training, each crystal is damaged at a random time t, with a process suited to each kind of data, and the network learns to undo it.</p></div>
+      <div class="tw"><table>
+        <thead><tr><th>Part</th><th>Process</th><th>Formula</th><th>What the network predicts</th></tr></thead>
+        <tbody>
+          <tr><th>Positions</th><td><strong>Variance-exploding wrapped normal</strong> on the repeating cell; once a site's Wyckoff label is known, the noise is restricted to its allowed position</td><td>x<sub>t</sub> = wrap(x₀ + P·σ(t)·ε)<br>σ(t) = 0.005<sup>1−t</sup> · 0.5<sup>t</sup></td><td>The noise: the score of the wrapped normal (summed over periodic images), restricted to the allowed position and scaled to unit size at every noise level</td></tr>
+          <tr><th>Cell</th><td><strong>DDPM</strong> (Gaussian noise, cosine schedule) on the free k components</td><td>k<sub>t</sub> = √ᾱ(t)·k₀ + √(1−ᾱ(t))·ε</td><td>The Gaussian noise ε</td></tr>
+          <tr><th>Wyckoff labels</th><td><strong>Masked (absorbing) diffusion</strong></td><td>hidden with probability clamp((t − 0.3) / 0.7, 0, 1)</td><td>The true label of every hidden site</td></tr>
+          <tr><th>Elements</th><td>Masked diffusion, hidden whenever the Wyckoff label is, plus 10% extra</td><td>hidden if the label is hidden, or with probability 0.1</td><td>The true element of every hidden site; the extra hiding teaches it to choose an element for a known position</td></tr>
+          <tr><th>Space group, count</th><td>Not noised</td><td>—</td><td>The true group and count, from the request</td></tr>
+        </tbody>
+      </table></div>
+      <div class="prose">
+        <p><strong>Why these choices.</strong> Fractional positions repeat (0.99 sits next to 0.01) and have no centre, so they need wrapped noise that doesn't shrink the data; at σ = 0.5 the wrapped normal is almost uniform, which is exactly where generation starts. The cell's k-vector is an ordinary vector of six numbers, so standard Gaussian diffusion fits it. Labels are categories, so "noise" means hiding them; all labels are decided by t = 0.3, while positions still have noise left to settle.</p>
+      </div>
+    </div>
+
+    <!-- 3.4 denoiser -->
+    <div class="block">
+      <h3>3.4 · The denoising network</h3>
+      <div class="prose"><p>One message-passing graph neural network reads the noisy crystal and predicts the noise in every part at once. Size: 8 layers × 1024 hidden units, about 80M parameters.</p></div>
+      <div class="grid2">
+        <div class="card">
+          <h4>Nodes</h4>
+          <p>One node per unique site. Its starting features combine its element, its Wyckoff label, the space group and its position (as Fourier features), then are modulated by the request.</p>
+        </div>
+        <div class="card">
+          <h4>Edges: the periodic graph</h4>
+          <p>Each node is connected to <strong>every copy of every site within 6 Å</strong>: under all the space group's symmetry operations and every lattice translation needed for that cell size. Copies that land on the same point are counted once. The graph has been checked to give exactly the neighbours a standard crystallography library finds.</p>
+        </div>
+        <div class="card">
+          <h4>Edge features</h4>
+          <ul>
+            <li>The distance in Å, expanded into 32 smooth Gaussian bumps and faded to zero at 6 Å</li>
+            <li>The direction within the cell, as Fourier features of the fractional displacement</li>
+            <li>A learned summary of the cell's size and shape, attached to every message</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h4>One layer</h4>
+<pre>message_ij = MLP(h_i, h_j, edge_ij, cell) · fade(d_ij)
+sum_i      = Σ_j message_ij / (1 + Σ_j fade(d_ij))
+h_i ← h_i + MLP(h_i, sum_i, log(1 + Σ_j fade))
+h_i ← FiLM(normalise(h_i), request)</pre>
+          <p>Neighbours fade out smoothly at the cutoff, a soft neighbour count is kept, and sums use full precision so mixed-precision training is stable.</p>
+        </div>
+        <div class="card">
+          <h4>Outputs</h4>
+          <ul>
+            <li>Per site: element probabilities, Wyckoff-label probabilities, position noise</li>
+            <li>Per crystal: cell noise, from the average of the site features, the cell summary, the request, and the site and atom counts</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h4>Why ordinary layers are enough</h4>
+          <p>Every input (fractional coordinates, distances, k) and every output (fractional noise, k noise, labels) stays the same when the crystal is rotated. So no rotation-equivariant layers are needed, unlike networks that predict Cartesian vectors.</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- 3.5 conditioning -->
+    <div class="block">
+      <h3>3.5 · Conditioning on the request</h3>
+      <div class="grid2">
+        <div class="card">
+          <h4>Encoding the request</h4>
+          <ul>
+            <li><strong>Working ion</strong>: a learned vector per ion (Li, Na, K, Mg, Ca, Zn, Al, Rb, Cs, Y, plus one shared vector for any other)</li>
+            <li><strong>Voltage</strong> (0–6 V), <strong>capacity</strong> (on a log scale), <strong>stability</strong>, <strong>volume change</strong>: each expanded into smooth Gaussian bumps, then projected</li>
+            <li><strong>Data source</strong>: a learned vector, only if the energy check asked for it</li>
+            <li>A missing or dropped field uses its own learned "absent" vector. The fields are summed, passed through a small network, and combined with the noise level t</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h4>FiLM in every layer</h4>
+          <p>The encoded request becomes a scale and a shift for every feature: h ← h · (1 + γ) + β, applied to the input features and after each of the 8 layers. It starts at zero, so training begins as if unconditioned. The same encoding drives the space-group and site-count classifiers.</p>
+        </div>
+        <div class="card">
+          <h4>Classifier-free guidance</h4>
+          <p>During training the request is hidden for 15% of rows and each field for another 5%, so one network learns both the conditioned and the unconditioned model. During generation every step runs both and pushes further toward the request:</p>
+<pre>output = uncond + w · (cond − uncond)
+w = 2.5 for denoising, 1.0 for space group and count</pre>
+          <p>The gentler strength on the space group keeps the symmetries diverse. The stability and volume-change targets are fixed at 0 eV/atom and 2% during generation.</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- 3.6 training -->
+    <div class="block">
+      <h3>3.6 · Training objective and schedule</h3>
+<pre>L = Σ_rows weight · [ CE(space group) + CE(site count)
+                    + CE(Wyckoff label | hidden sites) + CE(element | hidden sites)
+                    + squared error(position noise, unit-scaled, restricted)
+                    + squared error(cell noise on free components) ] / Σ weights</pre>
+      <div class="tw"><table>
+        <thead><tr><th></th><th>Stage 9: pretraining</th><th>Stage 10: conditional fine-tuning</th></tr></thead>
+        <tbody>
+          <tr><th>Data</th><td>All training crystals with ≤ 20 sites (mostly DFT), from random initialisation</td><td>Cathode rows (≤ 60 sites) with ion, voltage, capacity and volume change</td></tr>
+          <tr><th>What it learns</th><td>What valid, stable crystals look like</td><td>How the request changes them</td></tr>
+          <tr><th>Batch, learning rate, steps</th><td class="num">64, 3 × 10⁻⁴, 300k (5k warm-up)</td><td class="num">32, 1 × 10⁻⁴, 50k (1k warm-up), starting from the pretrained averaged weights</td></tr>
+          <tr><th>Common to both</th><td colspan="2">AdamW optimiser, cosine learning-rate decay to 5%, gradient clipping, an exponential moving average of the weights, mixed precision on GPU. Monitored: each loss term, element and Wyckoff accuracy on hidden sites, position error by number of free coordinates, and a quick check that unconditioned samples are valid.</td></tr>
+        </tbody>
+      </table></div>
+    </div>
+
+    <!-- 3.7 sampling -->
+    <div class="block">
+      <h3>3.7 · The generation algorithm</h3>
+<pre><code>input: request (ion, voltage, capacity), size limit per primitive cell, 500 steps
+
+1  space group  ~ p(group | request)                    guidance 1.0
+2  site count   ~ p(count | request, group)             counts that can't fit the limit removed
+3  start from noise:
+       sites 1..count : Wyckoff label hidden, element hidden
+       other slots    : empty (never part of the graph)
+       positions uniformly random, cell k ~ N(0, 1) on free components
+4  repeat 500 times, t from 1 to 0:
+       build the periodic graph once (shared by both guidance passes)
+       corrector : small Langevin step on positions, kept on allowed positions
+       predictor : one reverse-diffusion step on positions, kept on allowed positions
+                   one deterministic (DDIM) step on the cell
+       elements  : reveal for sites whose Wyckoff label is already known
+                   (first reveal in a crystal without the working ion → the ion is placed)
+       labels    : reveal on schedule, all done by t = 0.3, one site at a time;
+                   a label is allowed only if it belongs to the group,
+                   its copies still fit the size limit, and it isn't a fixed point already taken;
+                   the atom is then placed onto its allowed position
+5  apply all symmetry operations → full cell → CIF</code></pre>
+    </div>
+
+    <!-- 3.8 guarantees -->
+    <div class="block">
+      <h3>3.8 · What the design guarantees by construction</h3>
+      <div class="guarantees">
+        <div class="guarantee"><b>Exact symmetry</b>Atoms stay on their allowed positions at every step, so every crystal has its space group with no correction at the end.</div>
+        <div class="guarantee"><b>A valid cell</b>Every k-vector gives a real cell with positive volume, and the same conversion is used everywhere.</div>
+        <div class="guarantee"><b>Bounded size</b>The site count and every Wyckoff choice respect the size limit (no violations in 2,560 test samples).</div>
+        <div class="guarantee"><b>No stacked atoms</b>A fixed-point position can hold only one site.</div>
+        <div class="guarantee"><b>The ion is present</b>Every crystal contains the requested working ion.</div>
+        <div class="guarantee"><b>No phantom atoms</b>Unused slots are empty from the start and never take part in the graph or the loss.</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================================================== 4 INFER -->
+  <section id="infer">
+    <div class="sec-head">
+      <span class="eyebrow">Section 4</span>
+      <h2>Generation and screening</h2>
+      <p class="muted">A request (ion, voltage, capacity) produces about 1,000 candidates; every structure returned must pass all of the checks below.</p>
+    </div>
+    <div class="stages">
+      <div class="stage"><div class="stage-top"><span class="num">a</span><h4>Sample</h4><span class="io">~1,000 candidates</span></div><ul><li>Generated in batches and turned into full crystals; any that can't be built (empty, too large, degenerate cell) are recorded with the reason.</li></ul></div>
+      <div class="stage"><div class="stage-top"><span class="num">b</span><h4>Basic validity</h4><span class="io">cheap checks</span></div><ul><li>Sensible cell (5–60 Å³ per atom, not flat, not needle-shaped), all atoms ≥ 0.5 Å apart, charge-balanced, the working ion present.</li></ul></div>
+      <div class="stage"><div class="stage-top"><span class="num">c</span><h4>Unique and novel</h4><span class="io">geometric matching</span></div><ul><li>Duplicates among the samples removed; anything matching a known structure in LeMat or Energy-GNoME counts as not novel.</li></ul></div>
+      <div class="stage"><div class="stage-top"><span class="num">d</span><h4>Relax and check stability</h4><span class="io">MLIP</span></div><ul><li>Relaxed with the one MLIP chosen during data preparation (up to 200 per request). Its energy, with standard corrections, is placed on the LeMat DFT convex hull: discharged E<sub>hull</sub> ≤ 0.03 eV/atom.</li></ul></div>
+      <div class="stage"><div class="stage-top"><span class="num">e</span><h4>Charge the cathode</h4><span class="io">remove the ion</span></div><ul><li>Remove as many ions as the redox-active metals allow, try ≥ 3 of the lowest-electrostatic-energy arrangements, relax: charged E<sub>hull</sub> ≤ 0.1 eV/atom, achieved voltage, volume change.</li></ul></div>
+      <div class="stage"><div class="stage-top"><span class="num">f</span><h4>Usable as a cathode</h4><span class="io">practical checks</span></div><ul><li>Capacity ≥ requested, volume change &lt; 5%, an ion-migration network that is at least 2D (from a bond-valence map, validated on 7 known cathodes).</li></ul></div>
+      <div class="stage"><div class="stage-top"><span class="num">g</span><h4>Rank and return</h4><span class="io">top 5</span></div><ul><li>Sorted by distance from the target voltage, then by stability. Returns the top 5 CIFs and a report row for each (E<sub>hull</sub>, voltage, capacity, volume change, migration dimensionality).</li></ul></div>
+    </div>
+  </section>
+
+  <!-- ===================================================== 5 EVAL -->
+  <section id="eval">
+    <div class="sec-head">
+      <span class="eyebrow">Section 5</span>
+      <h2>Evaluation</h2>
+      <p class="muted">Measured on chemical systems the model never saw in training.</p>
+    </div>
+    <div class="grid2">
+      <div class="card"><h4>Pretraining gate</h4><ul><li>1,000 unconditioned samples from the pretrained model</li><li>Validity &gt; 98%, S.U.N. rate 15–20% (stable, unique, novel)</li><li>Share of sensible cells, and diversity of space groups</li></ul></div>
+      <div class="card"><h4>Does conditioning help? (the key test)</h4><ul><li>Requests taken from held-out cathodes, up to 50 per ion</li><li>The conditioned model vs the <em>same model with the request removed</em>, with the same number of samples, the same screening and the same ranking</li><li>Pass if conditioning gives more usable candidates within ±0.2 V per 1,000 generated <strong>and</strong> answers at least as many requests; voltage error is reported as a secondary measure</li></ul></div>
+      <div class="card"><h4>Reported per ion and per 0.5 V bin</h4><ul><li>Usable candidates per 1,000, hit rate, share of requests answered, voltage error</li><li>Validity, S.U.N. rate, share passing every check</li><li>How often the ion appears, space-group diversity</li><li>Li is the main result</li></ul></div>
+    </div>
+  </section>
+
+  <!-- ===================================================== 6 SETTINGS -->
+  <section id="settings">
+    <div class="sec-head">
+      <span class="eyebrow">Section 6</span>
+      <h2>Key settings</h2>
+    </div>
+    <div class="tw"><table>
+      <thead><tr><th>Setting</th><th>Value</th><th>Why</th></tr></thead>
+      <tbody>
+        <tr><th>Network size</th><td class="num">8 layers × 1024</td><td>Same width and depth as SymmCD's tuned network; suits ~1M training crystals</td></tr>
+        <tr><th>Neighbour cutoff</th><td class="num">6 Å</td><td>Covers 2–3 coordination shells; matches common interatomic potentials</td></tr>
+        <tr><th>Unique sites per crystal</th><td class="num">up to 24</td><td>Enough for crystals of up to ~60 atoms per primitive cell</td></tr>
+        <tr><th>Position noise range</th><td class="num">σ 0.005 → 0.5</td><td>From almost clean to almost uniform over the cell</td></tr>
+        <tr><th>All labels decided by</th><td class="num">t = 0.3</td><td>Leaves 30% of the steps for atoms to settle on their positions</td></tr>
+        <tr><th>Size limit (pretraining / fine-tuning)</th><td class="num">20 / 60 atoms per primitive cell</td><td>Matches what each training stage sees</td></tr>
+        <tr><th>Samples, steps, returned</th><td class="num">1,000, 500, top 5</td><td>Enough candidates to survive strict screening</td></tr>
+        <tr><th>Guidance strength</th><td class="num">2.5 denoising, 1.0 space group</td><td>Follows the request closely while keeping symmetry diverse</td></tr>
+        <tr><th>Screening thresholds</th><td>E<sub>hull</sub> ≤ 0.03 (discharged), ≤ 0.1 eV/atom (charged); volume change &lt; 5%; migration ≥ 2D; atoms ≥ 0.5 Å apart</td><td>Stability and practical usability as a cathode</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <!-- ===================================================== 7 STATUS -->
+  <section id="status">
+    <div class="sec-head">
+      <span class="eyebrow">Section 7</span>
+      <h2>Status</h2>
+    </div>
+    <div class="grid2">
+      <div class="card"><h4>Built and verified</h4><ul><li>Every stage is implemented and runs end to end on a small synthetic dataset</li><li>Automated tests cover the voltage formula, filters, weights, deduplication, splitting, ranking, symmetry handling, the periodic graph and the diffusion processes</li><li>The periodic graph matches a standard crystallography library exactly; mixed-precision training works</li></ul></div>
+      <div class="card"><h4>Not done yet</h4><ul><li>The real datasets haven't been downloaded and no real training has run, so there are no measured results yet</li><li>Loss weights are untuned</li><li>Design choices to test with ablations: restricting positions at every step vs correcting at the end, learned vs data-frequency space groups, full neighbour graph vs fully connected, corrector on/off, cutoff 5 / 6 / 7 Å</li></ul></div>
+    </div>
+  </section>
+
+  <footer>Describes the system as of 25 November 2026. Numbers are design settings and test results, not training results.</footer>
+</main>

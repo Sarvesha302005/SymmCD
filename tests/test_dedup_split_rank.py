@@ -97,9 +97,12 @@ def test_metrics():
     assert voltage_bin(3.74, 0.5) == "[3.5,4.0)"
     df = pd.DataFrame({"method": ["c", "c", "b"], "ion": ["Li", "Na", "Li"], "target_voltage": [3.6, 3.0, 3.6],
                        "achieved_voltage": [3.5, np.nan, 2.0], "validity": [1.0, 1.0, 1.0],
-                       "sun_rate": [0.2, 0.1, 0.1], "pass_all_rate": [0.1, 0.0, 0.0]})
+                       "sun_rate": [0.2, 0.1, 0.1], "pass_all_rate": [0.1, 0.0, 0.0],
+                       "usable_hits_per_1000": [4.0, 0.0, 1.0]})
     s = summarize_requests(df, 0.2, 0.5)
     assert s["c"]["per_ion"]["Li"]["hit_rate"] == 1.0 and s["c"]["overall"]["answered"] == 0.5
     from src.eval.metrics import conditioning_beats_baseline
 
-    assert conditioning_beats_baseline(s, "c", "b", "Li") is True
+    v = conditioning_beats_baseline(s, "c", "b", "Li")
+    assert v["beats"] is True and v["more_usable_hits"] and v["hit_rate_not_worse"]
+    assert v["lower_voltage_mae_secondary"] is True

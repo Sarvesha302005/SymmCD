@@ -10,7 +10,7 @@ from __future__ import annotations
 import importlib
 import json
 from dataclasses import dataclass, field
-from pathlib import Path
+from pathlib import Path      
 from typing import Callable
 
 from src.utils.config import subtree_hash
@@ -36,7 +36,8 @@ COMMON = ["seed", "data.source_mode"]
 STAGES: list[Stage] = [
     Stage("download", "src.data.ingest:run",
           lambda p: [p.lemat_bulk_dir, p.lemat_hull_dir, p.egnome_dir, p.reports / "ingest.md"],
-          COMMON + ["data.lemat", "data.egnome", "data.download"],
+          # hf_cache_dir is left out on purpose: where the HF cache lives doesn't change the data
+          COMMON + ["data.lemat", "data.egnome", "data.download.max_rows", "data.download.rows_per_shard"],
           "Ingest LeMat-Bulk, LeMat-Bulk-DFT-Hull-All, Energy-GNoME -> data/raw/"),
     Stage("energy_check", "src.data.energy_check:run",
           lambda p: [p.energy_check_json, p.reports / "energy_check.md"],

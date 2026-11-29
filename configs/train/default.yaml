@@ -12,7 +12,9 @@ train:
     val_batches: 50
     ckpt_every: 5000
     n_validity_samples: 256
-    loss_weights: {sg: 1.0, wyckoff: 1.0, species: 1.0, coords: 1.0, lattice: 1.0}
+    # untuned defaults; SymmCD's tuned MP-20 weights (lattice 5, species 0.1, symmetry 10) are a candidate.
+    # Watch acc_species / acc_wyckoff / coords_dof* in the training log when tuning.
+    loss_weights: {sg: 1.0, count: 1.0, wyckoff: 1.0, species: 1.0, coords: 1.0, lattice: 1.0}
 
   a:                           # Regime A: pretrain from scratch
     max_nsites: 20

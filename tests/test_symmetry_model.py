@@ -95,7 +95,10 @@ def test_vocab_json_roundtrip(structs):
     v2 = WyckoffVocab.from_json(v.to_json())
     assert len(v2) == len(v) and v2.index == v.index
     a = v2.arrays()
-    assert a["allowed"][62].sum() == len(v) - 1        # all tokens + NULL allowed for Pnma
+    assert a["allowed"][62].sum() == len(v) - 2        # every real token of Pnma; NULL/MASK are never sampled
+    got = sorted((t["letter"], int(a["mult"][v2.index[t["key"]]]), int(a["dof"][v2.index[t["key"]]]))
+                 for t in v2.tokens)
+    assert got == [("a", 4, 0), ("c", 4, 2), ("d", 8, 3)]   # LiFePO4: Li 4a, Fe/P/O 4c on mirrors, O 8d general
 
 
 def test_cfg_helpers():

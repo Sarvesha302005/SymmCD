@@ -1,13 +1,14 @@
 """Stage 9 (train_a): SymmCD pretraining from random init on all rows with nsites <= max_nsites.
 
 Also builds the featurized dataset (data/processed/symm_features.pkl) and the Wyckoff
-vocabulary from all master rows, so Regime B shares the same vocabulary.
+vocabulary from the training split of the master table, so Regime B shares the same vocabulary
+and held-out structures never shape it.
 """
 from __future__ import annotations
 
 from src.model.symmcd.dataset import lattice_stats
 from src.model.symmcd.features import build_features
-from src.model.symmcd.io import build_model
+from src.model.symmcd.io import allowed_atomic_numbers, build_model
 from src.train.common import seed_np, split_records, train_loop
 from src.model.symmcd.vocab import WyckoffVocab
 
@@ -15,7 +16,8 @@ from src.model.symmcd.vocab import WyckoffVocab
 def run(cfg, paths, rep) -> None:
     seed_np(int(cfg.seed))
     with rep.timer("featurize"):
-        feats = build_features(paths.master, paths.features, cfg.data.featurize, int(cfg.data.num_workers), rep)
+        feats = build_features(paths.master, paths.features, cfg.data.featurize, int(cfg.data.num_workers), rep,
+                               allowed_z=allowed_atomic_numbers(cfg.model))
     records = feats["records"]
     vocab = WyckoffVocab.from_json(feats["vocab"])
     max_n = int(cfg.train.a.max_nsites)

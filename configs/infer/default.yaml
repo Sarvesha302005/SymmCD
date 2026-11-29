@@ -5,10 +5,14 @@ infer:
   top_k: 5
   batch_size: 128
   sample_steps: 500
-  guidance: 2.5                # CFG strength w (tune on val, ~2-3)
+  guidance: 2.5                # CFG strength w for the denoiser (tune on val, ~2-3)
+  sg_guidance: 1.0             # separate CFG strength for space group + site count (> 1 narrows symmetry diversity)
+  sg_override: null            # force a space group number (null = sample it)
   temperature: 1.0
   sg_temperature: 1.0
-  max_atoms: 200
+  corrector_step_lr: 1.0e-5    # Langevin corrector on coordinates (DiffCSP-style); 0 disables
+  enforce_ion: true            # guarantee the requested working ion appears in every sample
+  max_primitive_atoms: ${train.b.max_nsites}   # atom budget per primitive cell while sampling and at decode
   hidden_e_hull: 0.0           # eV/atom (fixed hidden condition)
   hidden_delta_vol: 0.02       # ratio (fixed hidden condition, < 5%)
   require_all_checks: true
@@ -33,6 +37,12 @@ infer:
 
   screen:
     min_dist: 0.5              # Å
+    lattice:                   # sanity check on the generated cell (Niggli-reduced)
+      check: true
+      min_vol_per_atom: 5.0    # Å^3
+      max_vol_per_atom: 60.0   # Å^3
+      min_height: 1.5          # Å, thinnest perpendicular cell height
+      max_aspect: 30.0         # longest edge / thinnest height
     check_charge_balance: true
     use_smact: true            # falls back to pymatgen oxidation-state guesses if smact is missing
     require_ion: true

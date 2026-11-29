@@ -1,14 +1,19 @@
 model:
   name: symmcd
-  hidden: 256
-  layers: 6
+  hidden: 1024             # width/depth match SymmCD's tuned CSPNet (8 x 1024); smoke.yaml shrinks this
+  layers: 8
   cutoff: 6.0              # Å, periodic radius graph
+  max_cell_images: 4       # cap on lattice translations searched per axis (each side) when building edges
+  image_dedup_tol: 1.0e-3  # fractional tolerance for merging coinciding symmetry images
   n_rbf: 32
-  n_fourier: 8
-  cond_dim: 256
+  n_fourier: 32            # frequencies of the fractional-displacement edge features
+  cond_dim: 512
   max_asym_sites: 24       # K: asymmetric-unit slots (NULL-padded)
   sigma_min: 0.005         # wrapped-normal coordinate noise
   sigma_max: 0.5
+  unmask_end_t: 0.3        # every Wyckoff token is decided by this time (sigma ≈ 0.02), so sites settle afterwards
+  species_lag_mask: 0.1    # training: extra chance a species stays masked after its Wyckoff token is known
+  grad_checkpoint: false   # recompute message layers in backward to save memory (slower)
   ions: [Li, Na, K, Mg, Ca, Zn, Al, Rb, Cs, Y]   # anything else -> '<other>' embedding
   allowed_elements: auto   # auto = Z <= max_element_z minus noble gases and f-block
   max_element_z: 83

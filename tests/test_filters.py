@@ -60,6 +60,40 @@ def test_egnome_filters(cfg):
     assert (out["stability_charge"] <= 0.1).all()
 
 
+def test_egnome_real_json_layout(cfg, tmp_path):
+    """The real repository layout: cathodes/<type>/<ion>/candidates.json + cif/<Material Id>.CIF."""
+    import json as _json
+
+    from pymatgen.core import Structure
+
+    src = next((FIX / "egnome").rglob("*.cif"))
+    ion_dir = tmp_path / "Energy-GNoME-main" / "data" / "final" / "cathodes" / "insertion" / "Li"
+    (ion_dir / "cif").mkdir(parents=True)
+    hdr = dict(cfg.data.egnome.columns)
+    ids = ["0000123456", "0016db15c9"]          # the first would become a number under pd.read_json
+    table = {hdr["material_id"]: {"0": ids[0], "1": ids[1]}}
+    for k in ["composition", "formula", "crystal_system"]:
+        table[hdr[k]] = {"0": "LiCoO2", "1": "LiCoO2"} if k != "crystal_system" else {"0": "trigonal", "1": "trigonal"}
+    for k in ["voltage", "voltage_std", "confidence", "confidence_std", "max_volume_expansion",
+              "max_volume_expansion_std", "stability_charge", "stability_charge_std", "stability_discharge",
+              "stability_discharge_std", "capacity_grav", "formation_energy"]:
+        table[hdr[k]] = {"0": 0.05, "1": 0.06}
+    (ion_dir / "candidates.json").write_text(_json.dumps(table), encoding="utf-8")
+    for i in ids:
+        (ion_dir / "cif" / f"{i}.CIF").write_text(src.read_text(), encoding="utf-8")
+    decoy = tmp_path / "Energy-GNoME-main" / "data" / "final" / "perovskites" / "pure_models"
+    decoy.mkdir(parents=True)
+    (decoy / "candidates.json").write_text(_json.dumps({hdr["material_id"]: {"0": "x"}}), encoding="utf-8")
+
+    df = load_egnome_table(tmp_path, cfg.data.egnome)
+    assert list(df["material_id"]) == ids                       # ids kept as strings; decoy ignored
+    assert set(df["working_ion"]) == {"Li"} and set(df["cathode_type"]) == {"insertion"}
+    for p in df["cif_path"]:
+        assert p.endswith(".CIF") and Structure.from_file(p) is not None
+    out, _ = filter_egnome_table(df, cfg.data.egnome)
+    assert len(out) >= 1                                         # "insertion" passes the type filter
+
+
 def test_egnome_volume_expansion_is_ratio(cfg):
     df = load_egnome_table(FIX / "egnome", cfg.data.egnome)
     assert cfg.data.egnome.volume_expansion_unit == "ratio"

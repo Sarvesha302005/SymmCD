@@ -44,7 +44,9 @@ python run_pipeline.py --config configs/default.yaml        # download -> ... ->
 | `--smoke` | whole pipeline on in-repo fixtures (`tests/fixtures/`, 50 structures), CPU, 2 training steps, toy MLIP; about 1 min |
 | `--from S --to S` / `--only S [S..]` | stage selection |
 | `--force S [S..]` (or `all`) | rerun stages even if they are cached |
-| `key=value ...` | OmegaConf overrides, e.g. `train.a.max_steps=1000 data.num_workers=8` |
+| `key=value ...` | OmegaConf overrides, e.g. `train.a.max_steps=1000 data.num_workers=8` (put them **before** `--only`/`--force`, which take several names) |
+
+Per-stage commands, cloud setup and moving data between machines: **[docs/RUNBOOK.md](docs/RUNBOOK.md)**.
 
 **Caching.** A stage is skipped when its outputs exist and its hash is unchanged. The hash covers the stage's config sub-tree plus the hashes of the stages before it, so changing `data.clean.*` reruns `clean` and every stage after it.
 
@@ -98,29 +100,35 @@ Screening order (§7):
 
 All model code is in [src/model/symmcd/](src/model/symmcd/).
 
-**Representation.** Each crystal is a space group, a lattice constrained by its crystal system, and K asymmetric-unit slots. Each slot holds (species, Wyckoff token, fractional xyz); empty slots are NULL-padded.
+**Representation.** Each crystal is a space group, a number of asymmetric-unit sites, a lattice, and K asymmetric-unit slots. Each real slot holds (species, Wyckoff token, fractional xyz). Slots beyond the site count are NULL and never take part in the graph or the loss.
 
-**Wyckoff tokens.** A token stores the affine projection onto its Wyckoff position's fixed subspace. The canonical orbit member is chosen so the projection does not depend on which atom spglib lists first. Symmetry operations come from spglib's database, in the default Hall setting, and expand the asymmetric unit to the full cell. The token vocabulary is built from the data. `tests/test_symmetry_model.py` checks the round trip with StructureMatcher.
+**Wyckoff tokens.** A token stores the affine projection onto its Wyckoff position's fixed subspace, its multiplicity and its number of free coordinates. The canonical orbit member is chosen so the projection does not depend on which atom spglib lists first. Symmetry operations come from spglib's database, in the default Hall setting, and expand the asymmetric unit to the full cell. The token vocabulary is built from the **training split only**, so held-out structures can't shape it. `tests/test_symmetry_model.py` checks the round trip with StructureMatcher.
 
-**Diffusion.** Each part of the crystal is noised differently:
+**Lattice.** Stored as the 6-number k-vector used by SymmCD/DiffCSP++: L = expm(Σ kᵢBᵢ). Every k gives a valid cell, and crystal-system constraints are masks on k. The network and the CIF writer use the same conversion ([geometry.py](src/model/symmcd/geometry.py)).
 
-| part | noise process |
+**Diffusion.** Generation goes space group → site count → joint denoising of everything else:
+
+| part | process |
 |---|---|
-| coordinates | wrapped-normal score matching, projected onto Wyckoff subspaces |
-| lattice | DDPM on the crystal system's free parameters |
-| species and Wyckoff tokens | absorbing-state (mask) discrete diffusion |
-| space group | predicted from the condition by a classifier head |
+| space group | classifier head on the conditions |
+| site count | classifier head on the conditions and space group, limited by the atom budget (`infer.max_primitive_atoms`) |
+| Wyckoff tokens | absorbing-state (mask) diffusion, all decided by `model.unmask_end_t`; choices respect the atom budget and never reuse a fixed point |
+| species | revealed one step after the site's Wyckoff token, conditioned on it; `infer.enforce_ion` guarantees the working ion |
+| coordinates | wrapped-normal score matching, target normalised to unit scale at every σ, projected onto Wyckoff subspaces; predictor + Langevin corrector |
+| lattice | DDPM on the free k components |
 
-**Denoiser.** The network passes messages on the periodic radius graph of the expanded cell: every symmetry image within the cutoff, minimum-image convention. Edge features are invariant: distance RBF, Fourier features of the fractional displacement, and lattice parameters. Every layer is FiLM-modulated by time + condition. The conditions are:
+**Denoiser.** 8 message-passing layers × 1024 hidden units (about 80M parameters), the same width and depth as SymmCD's tuned CSPNet. Messages run on the periodic radius graph of the expanded cell (6 Å): every distinct copy of every site, under every space-group operation and every lattice translation, that lies within the cutoff. Copies that coincide on special positions are counted once. `tests/test_edges.py` checks that each site gets exactly the neighbours pymatgen finds. Each message is weighted by a smooth cosine cutoff, so neighbours fade in and out rather than switching. Edge features are invariant: distance RBF, Fourier features of the fractional displacement, and lattice parameters. Every layer is FiLM-modulated by time + condition. The conditions are:
 
 - `ion`: learned embedding
 - `voltage`, `capacity`: Gaussian RBF embeddings
 - `e_hull`, `delta_vol`: hidden conditions, fixed at sampling (0 eV/atom and 0.02)
 - `source`: only if `energy_check` requests a source token
 
-**Loss.** The sum of the space-group, Wyckoff, species, coordinate and lattice terms, multiplied by the row `weight`.
+**Loss.** The sum of the space-group, site-count, Wyckoff, species, coordinate and lattice terms, multiplied by the row `weight`. The training log also reports species/Wyckoff accuracy on masked real sites and coordinate error by Wyckoff degrees of freedom.
 
-**Training.** AdamW, cosine learning rate with warmup, gradient clipping, EMA weights, optional bf16 autocast on CUDA.
+**Training.** AdamW, cosine learning rate with warmup, gradient clipping, EMA weights, optional bf16 autocast on CUDA (messages and lattice geometry stay in float32), optional activation checkpointing (`model.grad_checkpoint`).
+
+**Known issues and their status:** [docs/review_issues.md](docs/review_issues.md).
 
 ## Expected outputs and hardware
 
@@ -129,7 +137,7 @@ All model code is in [src/model/symmcd/](src/model/symmcd/).
 | `--smoke` | any CPU | about 1 min, a few MB in `runs/smoke/` |
 | download | disk | LeMat about 5.3M rows: tens of GB in the HF cache plus parquet shards |
 | clean / merge / mining | 16+ CPU cores, ≥ 64 GB RAM | hours (spglib and StructureMatcher dominate; parallel, `data.num_workers`) |
-| `train_a` (default 300k steps) | 1× A100/H100 40–80 GB | days; reduce `train.a.batch_size` if out of memory (edges scale with the number of symmetry operations) |
+| `train_a` (default 300k steps) | 1× A100/H100 80 GB recommended for the 8 × 1024 default | days; reduce `train.a.batch_size` if out of memory (edges scale with symmetry copies and with how small the cell is), or set `model.hidden=512` for a 40 GB card |
 | `train_b` | same GPU | hours |
 | `evaluate` / `generate` (1,000 samples) | GPU for sampling, GPU or CPU for the MLIP | minutes to hours, dominated by MLIP relaxations (`infer.screen.max_relax`) |
 

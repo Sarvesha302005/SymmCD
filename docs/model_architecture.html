@@ -1,0 +1,1659 @@
+<title>Cathode Diffusion Model</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Serif:ital,wght@0,400;1,400&family=Space+Grotesk:wght@500;600;700&display=swap">
+<style>
+/* Layout: one reading column. Equations sit in their own tinted blocks; the network is drawn as a vertical stack and the noise schedule as a time strip from t = 1 to 0. */
+:root {
+  --bg: #f5f7f8;
+  --surface: #ffffff;
+  --fg: #16201f;
+  --muted: #536260;
+  --line: #d6dfdd;
+  --accent: #0e7469;
+  --accent-tint: #e5f3f1;
+  --pos: #3f3ec2;
+  --cell: #7c4a12;
+  --lab: #0e7469;
+  --pos-tint: #ecebfb;
+  --cell-tint: #f8efe3;
+  --code-bg: #edf1f0;
+  --font-display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
+  --font-body: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  --font-math: "IBM Plex Serif", Cambria, "Times New Roman", serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0f1514; --surface: #161e1d; --fg: #e3ebe9; --muted: #9babA7; --line: #2a3634;
+    --accent: #4fd1c1; --accent-tint: #132b28; --pos: #a9a8ff; --cell: #f0b46a; --lab: #4fd1c1;
+    --pos-tint: #1d1d38; --cell-tint: #2a2014; --code-bg: #1c2625; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0f1514; --surface: #161e1d; --fg: #e3ebe9; --muted: #9babA7; --line: #2a3634;
+  --accent: #4fd1c1; --accent-tint: #132b28; --pos: #a9a8ff; --cell: #f0b46a; --lab: #4fd1c1;
+  --pos-tint: #1d1d38; --cell-tint: #2a2014; --code-bg: #1c2625; color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+body {
+  background: var(--bg); color: var(--fg); font: 400 15px/1.62 var(--font-body);
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 0 4rem;
+}
+main { max-width: 68rem; margin: 0 auto; display: grid; gap: 3.25rem; }
+h1, h2, h3, h4 { font-family: var(--font-display); line-height: 1.2; margin: 0; text-wrap: balance; }
+h1 { font-size: clamp(1.9rem, 4vw, 2.6rem); font-weight: 700; }
+h2 { font-size: 1.55rem; font-weight: 600; }
+h3 { font-size: 1.12rem; font-weight: 600; }
+h4 { font-size: 0.98rem; font-weight: 600; }
+p { margin: 0; }
+a { color: var(--accent); }
+a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 3px; }
+.muted { color: var(--muted); }
+.eyebrow { font: 500 0.74rem/1 var(--font-mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.prose { max-width: 70ch; display: grid; gap: 0.7rem; }
+pre { margin: 0; overflow-x: auto; background: var(--code-bg); border-radius: 8px; padding: 0.9rem 1rem; font: 400 0.84rem/1.6 var(--font-mono); }
+
+header.top { padding-block: 2.5rem 0; display: grid; gap: 1rem; }
+.lede { color: var(--muted); max-width: 72ch; }
+nav.toc { display: flex; flex-wrap: wrap; gap: 0.45rem; }
+nav.toc a { text-decoration: none; font-size: 0.86rem; padding: 0.35rem 0.75rem; border: 1px solid var(--line); border-radius: 999px; color: var(--fg); background: var(--surface); }
+nav.toc a:hover { border-color: var(--accent); }
+
+section { display: grid; gap: 1.3rem; }
+.sec-head { display: grid; gap: 0.45rem; padding-bottom: 0.7rem; border-bottom: 2px solid var(--line); }
+.block { display: grid; gap: 0.75rem; min-width: 0; }
+
+/* equations */
+.eq { font: 400 1.05rem/1.75 var(--font-math); background: var(--accent-tint); border-radius: 8px; padding: 0.75rem 1rem; overflow-x: auto; white-space: nowrap; }
+.eq.pos { background: var(--pos-tint); }
+.eq.cell { background: var(--cell-tint); }
+.eq i, .m { font-family: var(--font-math); font-style: italic; }
+.eq .note { font: 400 0.8rem/1.4 var(--font-body); color: var(--muted); display: block; white-space: normal; margin-top: 0.2rem; }
+.frac { display: inline-flex; flex-direction: column; vertical-align: middle; text-align: center; margin: 0 0.15em; }
+.frac > span:first-child { border-bottom: 1px solid currentColor; padding: 0 0.2em; }
+.frac > span:last-child { padding: 0 0.2em; }
+
+/* tables */
+.tw { overflow-x: auto; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+table { border-collapse: collapse; width: 100%; min-width: 40rem; font-size: 0.88rem; }
+th, td { text-align: left; vertical-align: top; padding: 0.55rem 0.75rem; border-bottom: 1px solid var(--line); }
+tr:last-child td, tr:last-child th { border-bottom: 0; }
+thead th { font: 600 0.75rem/1.3 var(--font-body); letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); background: var(--bg); }
+tbody th { font-weight: 600; }
+td.num { font-variant-numeric: tabular-nums; }
+
+/* cards */
+.grid2 { display: grid; gap: 0.9rem; grid-template-columns: repeat(auto-fit, minmax(19rem, 1fr)); }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 0.95rem 1.05rem; display: grid; gap: 0.55rem; align-content: start; min-width: 0; }
+.card ul, .card ol { margin: 0; padding-left: 1.15rem; display: grid; gap: 0.3rem; font-size: 0.9rem; }
+.card p { font-size: 0.92rem; }
+.swatch { display: inline-block; width: 0.7rem; height: 0.7rem; border-radius: 2px; margin-right: 0.4rem; vertical-align: -0.05rem; }
+.sw-pos { background: var(--pos); } .sw-cell { background: var(--cell); } .sw-lab { background: var(--lab); }
+
+/* factorisation */
+.factor { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: stretch; }
+.fpart { flex: 1 1 13rem; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); padding: 0.75rem 0.9rem; display: grid; gap: 0.3rem; min-width: 0; }
+.fpart .m { font-size: 1.05rem; }
+.fpart small { color: var(--muted); font-size: 0.82rem; }
+.times { align-self: center; font: 400 1.4rem/1 var(--font-math); color: var(--muted); }
+
+/* time strip */
+.strip { display: grid; gap: 0.35rem; }
+.strip-row { display: grid; grid-template-columns: 7.5rem 1fr; gap: 0.6rem; align-items: center; font-size: 0.84rem; }
+.bar { height: 1.5rem; border-radius: 4px; position: relative; overflow: hidden; background: var(--code-bg); }
+.bar span { position: absolute; inset: 0; }
+.bar.pos span { background: linear-gradient(90deg, color-mix(in srgb, var(--pos) 10%, transparent), var(--pos)); }
+.bar.cell span { background: linear-gradient(90deg, color-mix(in srgb, var(--cell) 10%, transparent), var(--cell)); }
+.bar.lab span { left: 30%; background: linear-gradient(90deg, color-mix(in srgb, var(--lab) 15%, transparent), var(--lab)); }
+.axis { display: grid; grid-template-columns: 7.5rem 1fr; gap: 0.6rem; font: 500 0.75rem/1 var(--font-mono); color: var(--muted); }
+.axis div { display: flex; justify-content: space-between; }
+.marker { position: absolute; top: 0; bottom: 0; left: 30%; border-left: 2px dashed var(--fg); opacity: 0.55; }
+
+/* network stack */
+.stack { display: grid; gap: 0; max-width: 40rem; }
+.layer { border: 1px solid var(--line); border-radius: 8px; background: var(--surface); padding: 0.65rem 0.9rem; display: grid; gap: 0.2rem; font-size: 0.88rem; }
+.layer b { font-family: var(--font-display); font-size: 0.95rem; }
+.layer.repeat { background: var(--accent-tint); border-color: var(--accent); }
+.layer + .layer { margin-top: 1.4rem; position: relative; }
+.layer + .layer::before { content: "↓"; position: absolute; top: -1.35rem; left: 1.1rem; color: var(--muted); line-height: 1.3rem; }
+.side { font-size: 0.8rem; color: var(--muted); }
+
+/* architecture diagram */
+.diagram-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); padding: 0.5rem; }
+.diagram { display: block; width: 100%; min-width: 60rem; height: auto; }
+.diagram .d-band-in { fill: var(--pos-tint); stroke: var(--pos); stroke-width: 1.5; }
+.diagram .d-band-layer { fill: var(--accent-tint); stroke: var(--accent); stroke-width: 1.5; }
+.diagram .d-band-out { fill: var(--code-bg); stroke: var(--muted); stroke-width: 1; }
+.diagram .d-box { fill: var(--surface); stroke: var(--muted); stroke-width: 1; }
+.diagram .d-layer { fill: var(--surface); stroke: var(--accent); stroke-width: 1.5; }
+.diagram .d-cond { fill: var(--cell-tint); stroke: var(--cell); stroke-width: 1.2; }
+.diagram .d-head { fill: var(--surface); stroke: var(--cell); stroke-width: 1.2; stroke-dasharray: 4 3; }
+.diagram .d-circle { fill: var(--surface); stroke: var(--accent); stroke-width: 1.5; }
+.diagram .d-title { font: 600 13px var(--font-body); fill: var(--fg); }
+.diagram .d-sub { font: italic 400 12px var(--font-math); fill: var(--fg); }
+.diagram .d-note { font: 400 11px var(--font-body); fill: var(--muted); }
+.diagram .d-op { font: 400 15px var(--font-math); fill: var(--accent); }
+.diagram .d-line { stroke: var(--muted); stroke-width: 1.4; fill: none; }
+.diagram .d-edge { stroke-dasharray: 5 3; }
+.diagram .d-arrow { fill: var(--muted); }
+.diagram .d-band-data { fill: var(--cell-tint); stroke: var(--cell); stroke-width: 1.5; }
+.diagram .d-out { fill: var(--accent-tint); stroke: var(--accent); stroke-width: 1.5; }
+.diagram .d-band-title { font: 600 14px var(--font-display); fill: var(--fg); }
+.diagram .d-small { font: 400 10.5px var(--font-body); fill: var(--fg); }
+.diagram .d-num { font: 600 10.5px var(--font-mono); fill: var(--muted); }
+.diagram .d-funnel { fill: var(--accent-tint); stroke: var(--accent); stroke-width: 1; }
+.diagram .d-funnel-end { fill: var(--accent); stroke: var(--accent); }
+.diagram .d-funnel-end + .d-title { fill: var(--surface); }
+.diagram.funnel { min-width: 52rem; }
+
+/* checklist */
+.ck-summary { display: flex; flex-wrap: wrap; gap: 0.75rem 1.5rem; align-items: center; justify-content: space-between; }
+.ck-progress { display: flex; align-items: center; gap: 0.75rem; flex: 1 1 18rem; min-width: 0; }
+.ck-bar { flex: 1; height: 0.6rem; background: var(--code-bg); border-radius: 999px; overflow: hidden; }
+.ck-bar span { display: block; height: 100%; width: 0; background: var(--accent); transition: width 0.2s; }
+@media (prefers-reduced-motion: reduce) { .ck-bar span { transition: none; } }
+.ck-count { font: 500 0.85rem/1 var(--font-mono); color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ck-actions { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.ck-actions button { font: 500 0.82rem var(--font-body); color: var(--fg); background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 0.35rem 0.7rem; cursor: pointer; }
+.ck-actions button:hover { border-color: var(--accent); }
+.ck-actions button:focus-visible, .ck-group summary:focus-visible, .ck-item input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.ck-root { display: grid; gap: 0.7rem; }
+.ck-group { border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+.ck-group summary { cursor: pointer; list-style: none; display: flex; flex-wrap: wrap; gap: 0.4rem 1rem; align-items: baseline; padding: 0.8rem 1rem; }
+.ck-group summary::-webkit-details-marker { display: none; }
+.ck-group summary::before { content: "▸"; color: var(--muted); }
+.ck-group[open] summary::before { content: "▾"; }
+.ck-group summary b { font-family: var(--font-display); font-size: 1rem; }
+.ck-group summary .ck-gcount { margin-left: auto; font: 500 0.8rem var(--font-mono); color: var(--muted); font-variant-numeric: tabular-nums; }
+.ck-group summary .ck-gcount.done { color: var(--accent); }
+.ck-group .tw { border: 0; border-top: 1px solid var(--line); border-radius: 0 0 8px 8px; }
+.ck-group table { min-width: 58rem; }
+.ck-group td:first-child { width: 2.2rem; }
+.ck-item input { width: 1.05rem; height: 1.05rem; accent-color: var(--accent); cursor: pointer; }
+.ck-row.checked td:not(:first-child) { color: var(--muted); }
+.ck-row.checked .ck-what { text-decoration: line-through; text-decoration-color: var(--muted); }
+.ck-what { font-weight: 600; }
+.ck-status { font-size: 0.85rem; color: var(--muted); margin: 0; }
+.ck-group tr.ck-row td { border-bottom: 0; padding-bottom: 0.3rem; }
+.ck-group tr.ck-why td { padding-top: 0; padding-bottom: 0.8rem; }
+.ck-why-label { display: block; font: 600 0.72rem/1.4 var(--font-body); letter-spacing: 0.04em; text-transform: uppercase; color: var(--accent); margin-bottom: 0.15rem; }
+.ck-why-text { display: block; max-width: 95ch; font-size: 0.8rem; line-height: 1.5; color: var(--muted); }
+.ck-group tr.ck-row td { font-size: 1rem; line-height: 1.45; }
+.ck-group tr.ck-row .ck-what { font-size: 1.05rem; }
+.ck-group tr.ck-row .ck-exp { font-size: 0.95rem; }
+.ck-why-label { font-size: 0.68rem; }
+.ck-why.checked .ck-why-text { color: var(--muted); }
+.ck-status.warn { color: var(--cell); }
+.ck-meta { display: block; font-size: 0.78rem; color: var(--muted); margin-top: 0.25rem; }
+.ck-note { width: 100%; min-width: 10rem; font: 400 0.82rem var(--font-body); color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: 5px; padding: 0.3rem 0.45rem; }
+.ck-note:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.ck-note:disabled, .ck-item input:disabled { cursor: not-allowed; opacity: 0.7; }
+.ck-actions button.danger { border-color: var(--cell); color: var(--cell); }
+.ck-exp { font-family: var(--font-mono); font-size: 0.82rem; }
+
+footer { color: var(--muted); font-size: 0.85rem; border-top: 1px solid var(--line); padding-top: 1rem; max-width: 72ch; }
+</style>
+
+<main>
+  <header class="top">
+    <span class="eyebrow">Model architecture · diffusion, network, training, generation</span>
+    <h1>Cathode Diffusion Model</h1>
+    <p class="lede">The full pipeline, from public datasets to ranked cathode structures, and the model at its centre: a symmetry-aware joint diffusion model that generates crystal structures for a requested working ion, voltage and capacity. It works on the unique atoms of a crystal under a space group, denoises positions, cell, Wyckoff positions and elements together with one graph neural network, and is steered by the request in every layer.</p>
+    <nav class="toc" aria-label="Sections">
+      <a href="#pipeline">End-to-end pipeline</a>
+      <a href="#diagram">Network diagram</a>
+      <a href="#loops">Training and generation loops</a>
+      <a href="#what">1 · What it generates</a>
+      <a href="#inputs">2 · Inputs</a>
+      <a href="#diffusion">3 · Diffusion processes</a>
+      <a href="#network">4 · Network</a>
+      <a href="#conditioning">5 · Conditioning</a>
+      <a href="#training">6 · Training</a>
+      <a href="#generation">7 · Generation</a>
+      <a href="#settings">8 · Settings</a>
+      <a href="#screening">Screening and evaluation</a>
+      <a href="#checklist">Readiness checklist</a>
+    </nav>
+  </header>
+
+  <!-- PIPELINE -->
+  <section id="pipeline">
+    <div class="sec-head"><span class="eyebrow">Overview</span><h2>End-to-end pipeline</h2><p class="muted">From two public datasets to ranked cathode structures. Data preparation builds one labelled, split master table; the model is pretrained, checked and fine-tuned on it; each request is then sampled, screened and ranked.</p></div>
+    <div class="diagram-wrap">
+      <svg class="diagram" viewBox="0 0 1200 570" role="img" aria-labelledby="pl-title pl-desc">
+        <title id="pl-title">End-to-end pipeline</title>
+        <desc id="pl-desc">Data preparation: raw datasets go through ingest, energy check, clean and standardise, merge and deduplicate, voltage mining, label and weight, split and counts report into a master table. Generative model: encode, pretraining, gate, fine-tuning, trained model. Generation and evaluation: request, sample, screen, rank, top-5 CIFs, evaluate. The energy check's MLIP choice is used during screening.</desc>
+        <defs>
+          <marker id="ah2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="d-arrow" d="M0,0 L10,5 L0,10 z"/></marker>
+        </defs>
+
+        <!-- band 1: data -->
+        <rect class="d-band-data" x="20" y="20" width="1160" height="170" rx="10"/>
+        <text class="d-band-title" x="36" y="46">Data preparation</text>
+        <rect class="d-box" x="30" y="75" width="130" height="80" rx="6"/>
+        <text class="d-title" x="95" y="97" text-anchor="middle">Raw data</text>
+        <text class="d-small" x="95" y="116" text-anchor="middle">LeMat-Bulk</text>
+        <text class="d-small" x="95" y="131" text-anchor="middle">LeMat Hull-All</text>
+        <text class="d-small" x="95" y="146" text-anchor="middle">Energy-GNoME</text>
+
+        <g>
+          <rect class="d-box" x="180" y="75" width="100" height="80" rx="6"/>
+          <text class="d-num" x="230" y="91" text-anchor="middle">1</text>
+          <text class="d-title" x="230" y="111" text-anchor="middle">Ingest</text>
+          <text class="d-small" x="230" y="143" text-anchor="middle">3 datasets</text>
+
+          <rect class="d-box" x="292" y="75" width="100" height="80" rx="6"/>
+          <text class="d-num" x="342" y="91" text-anchor="middle">2</text>
+          <text class="d-title" x="342" y="109" text-anchor="middle">Energy</text>
+          <text class="d-title" x="342" y="124" text-anchor="middle">check</text>
+          <text class="d-small" x="342" y="143" text-anchor="middle">units · MLIP pick</text>
+
+          <rect class="d-box" x="404" y="75" width="100" height="80" rx="6"/>
+          <text class="d-num" x="454" y="91" text-anchor="middle">3</text>
+          <text class="d-title" x="454" y="109" text-anchor="middle">Clean &amp;</text>
+          <text class="d-title" x="454" y="124" text-anchor="middle">standardise</text>
+          <text class="d-small" x="454" y="143" text-anchor="middle">filters · symmetry</text>
+
+          <rect class="d-box" x="516" y="75" width="100" height="80" rx="6"/>
+          <text class="d-num" x="566" y="91" text-anchor="middle">4</text>
+          <text class="d-title" x="566" y="109" text-anchor="middle">Merge &amp;</text>
+          <text class="d-title" x="566" y="124" text-anchor="middle">deduplicate</text>
+          <text class="d-small" x="566" y="143" text-anchor="middle">1 row / structure</text>
+
+          <rect class="d-box" x="628" y="75" width="100" height="80" rx="6"/>
+          <text class="d-num" x="678" y="91" text-anchor="middle">5</text>
+          <text class="d-title" x="678" y="109" text-anchor="middle">Voltage</text>
+          <text class="d-title" x="678" y="124" text-anchor="middle">mining</text>
+          <text class="d-small" x="678" y="143" text-anchor="middle">DFT voltages</text>
+
+          <rect class="d-box" x="740" y="75" width="100" height="80" rx="6"/>
+          <text class="d-num" x="790" y="91" text-anchor="middle">6</text>
+          <text class="d-title" x="790" y="109" text-anchor="middle">Label &amp;</text>
+          <text class="d-title" x="790" y="124" text-anchor="middle">weight</text>
+          <text class="d-small" x="790" y="143" text-anchor="middle">labels · trust</text>
+
+          <rect class="d-box" x="852" y="75" width="100" height="80" rx="6"/>
+          <text class="d-num" x="902" y="91" text-anchor="middle">7</text>
+          <text class="d-title" x="902" y="111" text-anchor="middle">Split</text>
+          <text class="d-small" x="902" y="143" text-anchor="middle">by chemistry</text>
+
+          <rect class="d-box" x="964" y="75" width="100" height="80" rx="6"/>
+          <text class="d-num" x="1014" y="91" text-anchor="middle">8</text>
+          <text class="d-title" x="1014" y="109" text-anchor="middle">Counts</text>
+          <text class="d-title" x="1014" y="124" text-anchor="middle">report</text>
+          <text class="d-small" x="1014" y="143" text-anchor="middle">summary</text>
+
+          <rect class="d-out" x="1076" y="75" width="100" height="80" rx="6"/>
+          <text class="d-title" x="1126" y="104" text-anchor="middle">Master</text>
+          <text class="d-title" x="1126" y="119" text-anchor="middle">table</text>
+          <text class="d-small" x="1126" y="143" text-anchor="middle">≈ 0.6–1M rows</text>
+        </g>
+        <path class="d-line" d="M160,115 H180" marker-end="url(#ah2)"/>
+        <path class="d-line" d="M280,115 H292" marker-end="url(#ah2)"/>
+        <path class="d-line" d="M392,115 H404" marker-end="url(#ah2)"/>
+        <path class="d-line" d="M504,115 H516" marker-end="url(#ah2)"/>
+        <path class="d-line" d="M616,115 H628" marker-end="url(#ah2)"/>
+        <path class="d-line" d="M728,115 H740" marker-end="url(#ah2)"/>
+        <path class="d-line" d="M840,115 H852" marker-end="url(#ah2)"/>
+        <path class="d-line" d="M952,115 H964" marker-end="url(#ah2)"/>
+        <path class="d-line" d="M1064,115 H1076" marker-end="url(#ah2)"/>
+
+        <!-- band 2: model -->
+        <rect class="d-band-layer" x="20" y="215" width="1160" height="160" rx="10"/>
+        <text class="d-band-title" x="36" y="243">Generative model</text>
+
+        <rect class="d-box" x="185" y="265" width="170" height="80" rx="6"/>
+        <text class="d-title" x="270" y="291" text-anchor="middle">Encode for the model</text>
+        <text class="d-small" x="270" y="312" text-anchor="middle">unique atoms · Wyckoff labels</text>
+        <text class="d-small" x="270" y="328" text-anchor="middle">k-vector cell · train-only labels</text>
+
+        <rect class="d-layer" x="385" y="265" width="170" height="80" rx="6"/>
+        <text class="d-title" x="470" y="291" text-anchor="middle">Stage 9 · Pretraining</text>
+        <text class="d-small" x="470" y="312" text-anchor="middle">all crystals ≤ 20 sites</text>
+        <text class="d-small" x="470" y="328" text-anchor="middle">learn valid crystals</text>
+
+        <rect class="d-box" x="585" y="265" width="130" height="80" rx="6"/>
+        <text class="d-title" x="650" y="291" text-anchor="middle">Gate</text>
+        <text class="d-small" x="650" y="312" text-anchor="middle">validity &gt; 98%</text>
+        <text class="d-small" x="650" y="328" text-anchor="middle">S.U.N. 15–20%</text>
+
+        <rect class="d-layer" x="745" y="265" width="180" height="80" rx="6"/>
+        <text class="d-title" x="835" y="291" text-anchor="middle">Stage 10 · Fine-tuning</text>
+        <text class="d-small" x="835" y="312" text-anchor="middle">cathodes + ion, voltage, capacity</text>
+        <text class="d-small" x="835" y="328" text-anchor="middle">learn the request</text>
+
+        <rect class="d-out" x="955" y="265" width="210" height="80" rx="6"/>
+        <text class="d-title" x="1060" y="291" text-anchor="middle">Trained model</text>
+        <text class="d-small" x="1060" y="312" text-anchor="middle">denoiser + space-group</text>
+        <text class="d-small" x="1060" y="328" text-anchor="middle">and site-count heads</text>
+
+        <path class="d-line" d="M355,305 H385" marker-end="url(#ah2)"/>
+        <path class="d-line" d="M555,305 H585" marker-end="url(#ah2)"/>
+        <path class="d-line" d="M715,305 H745" marker-end="url(#ah2)"/>
+        <path class="d-line" d="M925,305 H955" marker-end="url(#ah2)"/>
+        <path class="d-line" d="M1126,155 V200 H270 V265" marker-end="url(#ah2)"/>
+
+        <!-- band 3: generation -->
+        <rect class="d-band-in" x="20" y="400" width="1160" height="150" rx="10"/>
+        <text class="d-band-title" x="36" y="428">Generation and evaluation</text>
+
+        <rect class="d-cond" x="40" y="450" width="125" height="80" rx="6"/>
+        <text class="d-title" x="102" y="474" text-anchor="middle">Request</text>
+        <text class="d-small" x="102" y="495" text-anchor="middle">ion · voltage</text>
+        <text class="d-small" x="102" y="511" text-anchor="middle">capacity</text>
+
+        <rect class="d-layer" x="190" y="450" width="150" height="80" rx="6"/>
+        <text class="d-title" x="265" y="474" text-anchor="middle">Sample</text>
+        <text class="d-small" x="265" y="495" text-anchor="middle">~1,000 candidates</text>
+        <text class="d-small" x="265" y="511" text-anchor="middle">500 denoising steps each</text>
+
+        <rect class="d-box" x="370" y="450" width="300" height="80" rx="6"/>
+        <text class="d-title" x="520" y="474" text-anchor="middle">Screen</text>
+        <text class="d-small" x="520" y="495" text-anchor="middle">validity → unique &amp; novel → MLIP relax</text>
+        <text class="d-small" x="520" y="511" text-anchor="middle">→ stability → charge the cathode → usable</text>
+
+        <rect class="d-box" x="700" y="450" width="130" height="80" rx="6"/>
+        <text class="d-title" x="765" y="474" text-anchor="middle">Rank</text>
+        <text class="d-small" x="765" y="495" text-anchor="middle">closest voltage,</text>
+        <text class="d-small" x="765" y="511" text-anchor="middle">then stability</text>
+
+        <rect class="d-out" x="860" y="450" width="130" height="80" rx="6"/>
+        <text class="d-title" x="925" y="474" text-anchor="middle">Top-5 CIFs</text>
+        <text class="d-small" x="925" y="495" text-anchor="middle">+ property</text>
+        <text class="d-small" x="925" y="511" text-anchor="middle">report</text>
+
+        <rect class="d-box" x="1020" y="450" width="145" height="80" rx="6"/>
+        <text class="d-title" x="1092" y="474" text-anchor="middle">Evaluate</text>
+        <text class="d-small" x="1092" y="495" text-anchor="middle">held-out requests vs</text>
+        <text class="d-small" x="1092" y="511" text-anchor="middle">unconditional baseline</text>
+
+        <path class="d-line" d="M165,490 H190" marker-end="url(#ah2)"/>
+        <path class="d-line" d="M340,490 H370" marker-end="url(#ah2)"/>
+        <path class="d-line" d="M670,490 H700" marker-end="url(#ah2)"/>
+        <path class="d-line" d="M830,490 H860" marker-end="url(#ah2)"/>
+        <path class="d-line" d="M990,490 H1020" marker-end="url(#ah2)"/>
+        <path class="d-line" d="M1060,345 V390 H265 V450" marker-end="url(#ah2)"/>
+
+        <!-- cross-links -->
+        <path class="d-line d-edge" d="M342,155 V172 H378 V450" marker-end="url(#ah2)"/>
+        <text class="d-note" x="386" y="182">chosen MLIP → used in screening</text>
+      </svg>
+    </div>
+
+    <div class="block">
+      <h3>What each data stage takes in and produces</h3>
+      <div class="tw"><table>
+        <thead><tr><th>Stage</th><th>Takes in</th><th>Produces</th><th>Key rules</th></tr></thead>
+        <tbody>
+          <tr><th>1 · Ingest</th><td>Three public datasets</td><td>Raw local copies, row counts</td><td>A small synthetic set can stand in for a no-download test run</td></tr>
+          <tr><th>2 · Energy check</th><td>Hull values, overlapping DFT/ML entries</td><td>Unit and setting decisions; the chosen MLIP; whether data source becomes a condition</td><td>Source becomes a condition if the DFT–ML stability gap ≥ 0.03 eV/atom</td></tr>
+          <tr><th>3 · Clean &amp; standardise</th><td>Raw structures and labels</td><td>Clean, symmetrised structures</td><td>Atoms ≥ 0.5 Å apart, 3D only, no noble gases or f-block, hull −0.05 to 0.5 eV/atom, ≤ 100 atoms; symmetry at 0.1 Å; primitive + Niggli cell</td></tr>
+          <tr><th>4 · Merge &amp; deduplicate</th><td>Clean structures from both sources</td><td>One row per unique structure</td><td>Fingerprints within a dataset, geometric matching across; DFT values win, ML values kept for analysis</td></tr>
+          <tr><th>5 · Voltage mining</th><td>DFT structures and energies</td><td>Charged/discharged pairs with voltage, capacity, volume change</td><td>Same host framework and +U setting, volume change ≤ 20%; checked on LiFePO₄, LiCoO₂, LiMn₂O₄</td></tr>
+          <tr><th>6 · Label &amp; weight</th><td>Unique structures + mined pairs + ML labels</td><td>The master table</td><td>DFT weight 1.0; ML weight 0.3 × confidence, lower when uncertain, at least 0.02</td></tr>
+          <tr><th>7 · Split</th><td>The master table</td><td>Train / validation / held-out labels</td><td>By host chemical system; charged/discharged pairs together; 85 / 5 / 10%</td></tr>
+          <tr><th>8 · Counts report</th><td>The split master table</td><td>Rows per ion, DFT vs ML, voltage ranges</td><td>Produced before any training</td></tr>
+          <tr><th>Encode</th><td>Train / validation / held-out rows</td><td>Model-ready crystals (unique atoms, Wyckoff labels, k-vector, conditions, weights)</td><td>Label vocabulary and statistics from training rows only; each encoding rebuilt and checked against its original</td></tr>
+        </tbody>
+      </table></div>
+    </div>
+  </section>
+
+  <!-- DIAGRAM -->
+  <section id="diagram">
+    <div class="sec-head"><span class="eyebrow">Overview</span><h2>Architecture diagram</h2><p class="muted">One denoising pass. The noisy crystal and the request go in at the top; the network predicts the noise in every part of the crystal at the bottom. The space-group and site-count heads are used once, before denoising starts.</p></div>
+    <div class="diagram-wrap">
+      <svg class="diagram" viewBox="0 0 1200 800" role="img" aria-labelledby="dg-title dg-desc">
+        <title id="dg-title">Cathode diffusion model architecture</title>
+        <desc id="dg-desc">Inputs (noisy positions, noisy cell, space group, noisy Wyckoff labels, noisy elements, noise level, request) feed a periodic graph builder, node embeddings and a condition encoder. Eight interaction layers, each modulated by a FiLM adapter driven by the condition vector, produce predicted position noise, cell noise, Wyckoff logits and element logits. Space-group and site-count heads read the condition vector.</desc>
+        <defs>
+          <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="d-arrow" d="M0,0 L10,5 L0,10 z"/></marker>
+        </defs>
+
+        <!-- input band -->
+        <rect class="d-band-in" x="20" y="18" width="1160" height="92" rx="10"/>
+        <g class="d-box-g">
+          <rect class="d-box" x="35" y="33" width="150" height="64" rx="6"/>
+          <text class="d-title" x="110" y="58" text-anchor="middle">Noisy positions</text>
+          <text class="d-sub" x="110" y="82" text-anchor="middle">Xₜ ∈ [0,1)<tspan dy="-5" font-size="9">K×3</tspan></text>
+
+          <rect class="d-box" x="195" y="33" width="140" height="64" rx="6"/>
+          <text class="d-title" x="265" y="58" text-anchor="middle">Noisy cell</text>
+          <text class="d-sub" x="265" y="82" text-anchor="middle">kₜ ∈ ℝ<tspan dy="-5" font-size="9">6</tspan></text>
+
+          <rect class="d-box" x="345" y="33" width="130" height="64" rx="6"/>
+          <text class="d-title" x="410" y="58" text-anchor="middle">Space group</text>
+          <text class="d-sub" x="410" y="82" text-anchor="middle">sg ∈ {1, …, 230}</text>
+
+          <rect class="d-box" x="485" y="33" width="160" height="64" rx="6"/>
+          <text class="d-title" x="565" y="58" text-anchor="middle">Noisy Wyckoff labels</text>
+          <text class="d-sub" x="565" y="82" text-anchor="middle">Wₜ ∈ {tokens, MASK}<tspan dy="-5" font-size="9">K</tspan></text>
+
+          <rect class="d-box" x="655" y="33" width="160" height="64" rx="6"/>
+          <text class="d-title" x="735" y="58" text-anchor="middle">Noisy elements</text>
+          <text class="d-sub" x="735" y="82" text-anchor="middle">Aₜ ∈ {Z, MASK, EMPTY}<tspan dy="-5" font-size="9">K</tspan></text>
+
+          <rect class="d-box" x="825" y="33" width="130" height="64" rx="6"/>
+          <text class="d-title" x="890" y="58" text-anchor="middle">Noise level</text>
+          <text class="d-sub" x="890" y="82" text-anchor="middle">t ∈ (0, 1]</text>
+
+          <rect class="d-cond" x="965" y="33" width="200" height="64" rx="6"/>
+          <text class="d-title" x="1065" y="58" text-anchor="middle">Request c</text>
+          <text class="d-sub" x="1065" y="82" text-anchor="middle">ion · voltage · capacity (+ hidden)</text>
+        </g>
+
+        <!-- row 2 -->
+        <rect class="d-box" x="35" y="150" width="300" height="62" rx="6"/>
+        <text class="d-title" x="185" y="175" text-anchor="middle">Periodic graph builder</text>
+        <text class="d-sub" x="185" y="197" text-anchor="middle">all symmetry copies × cell shifts, d &lt; 6 Å</text>
+
+        <rect class="d-box" x="420" y="150" width="400" height="62" rx="6"/>
+        <text class="d-title" x="620" y="175" text-anchor="middle">Node embeddings</text>
+        <text class="d-sub" x="620" y="197" text-anchor="middle">E_elem(Aₜ) + E_wyck(Wₜ) + E_sg(sg) + Lin(Fourier(Xₜ))</text>
+
+        <rect class="d-cond" x="832" y="150" width="116" height="62" rx="6"/>
+        <text class="d-title" x="890" y="175" text-anchor="middle">Time encoding</text>
+        <text class="d-sub" x="890" y="197" text-anchor="middle">sinusoid(t) → MLP</text>
+
+        <rect class="d-cond" x="965" y="150" width="200" height="62" rx="6"/>
+        <text class="d-title" x="1065" y="172" text-anchor="middle">Condition encoder</text>
+        <text class="d-sub" x="1065" y="190" text-anchor="middle">ion embedding · RBFs of V, log Q,</text>
+        <text class="d-sub" x="1065" y="205" text-anchor="middle">E_hull, ΔV · NULL if absent</text>
+
+        <!-- row 3 -->
+        <rect class="d-box" x="35" y="232" width="300" height="62" rx="6"/>
+        <text class="d-title" x="185" y="254" text-anchor="middle">Edge features</text>
+        <text class="d-sub" x="185" y="272" text-anchor="middle">RBF₃₂(dᵢⱼ) · Fourier₃₂(Δfᵢⱼ) · ℓ = MLP(kₜ)</text>
+        <text class="d-sub" x="185" y="287" text-anchor="middle">faded by env(dᵢⱼ) → 0 at 6 Å</text>
+
+        <rect class="d-box" x="420" y="232" width="400" height="62" rx="6"/>
+        <text class="d-title" x="620" y="257" text-anchor="middle">Initial node features</text>
+        <text class="d-sub" x="620" y="279" text-anchor="middle">h = FiLM(·, c) ∈ ℝ<tspan dy="-5" font-size="9">K×1024</tspan></text>
+
+        <rect class="d-cond" x="832" y="232" width="333" height="62" rx="6"/>
+        <text class="d-title" x="998" y="257" text-anchor="middle">Condition vector c ∈ ℝ<tspan dy="-5" font-size="9">512</tspan></text>
+        <text class="d-sub" x="998" y="281" text-anchor="middle">MLP(Σ fields) + time</text>
+
+        <!-- side heads -->
+        <rect class="d-head" x="930" y="316" width="112" height="56" rx="6"/>
+        <text class="d-title" x="986" y="338" text-anchor="middle">Space-group head</text>
+        <text class="d-sub" x="986" y="358" text-anchor="middle">p(sg | c) · 230</text>
+        <rect class="d-head" x="1053" y="316" width="112" height="56" rx="6"/>
+        <text class="d-title" x="1109" y="338" text-anchor="middle">Site-count head</text>
+        <text class="d-sub" x="1109" y="358" text-anchor="middle">p(n | c, sg) · 24</text>
+        <text class="d-note" x="1047" y="390" text-anchor="middle">sampled once, before denoising</text>
+
+        <!-- arrows: inputs → row 2 -->
+        <path class="d-line" d="M110,97 V150" marker-end="url(#ah)"/>
+        <path class="d-line" d="M110,33 V26 H480 V150" marker-end="url(#ah)"/>
+        <path class="d-line" d="M265,97 V150" marker-end="url(#ah)"/>
+        <path class="d-line" d="M410,97 V118 H300 V150" marker-end="url(#ah)"/>
+        <path class="d-line" d="M410,118 H455 V150" marker-end="url(#ah)"/>
+        <path class="d-line" d="M565,97 V150" marker-end="url(#ah)"/>
+        <path class="d-line" d="M735,97 V150" marker-end="url(#ah)"/>
+        <path class="d-line" d="M890,97 V150" marker-end="url(#ah)"/>
+        <path class="d-line" d="M1065,97 V150" marker-end="url(#ah)"/>
+        <!-- row 2 → row 3 -->
+        <path class="d-line" d="M185,212 V232" marker-end="url(#ah)"/>
+        <path class="d-line" d="M620,212 V232" marker-end="url(#ah)"/>
+        <path class="d-line" d="M890,212 V232" marker-end="url(#ah)"/>
+        <path class="d-line" d="M1065,212 V232" marker-end="url(#ah)"/>
+        <path class="d-line" d="M832,263 H822" marker-end="url(#ah)"/>
+        <!-- c → heads -->
+        <path class="d-line" d="M986,294 V316" marker-end="url(#ah)"/>
+        <path class="d-line" d="M1109,294 V316" marker-end="url(#ah)"/>
+
+        <!-- layer band -->
+        <rect class="d-band-layer" x="20" y="400" width="1160" height="205" rx="10"/>
+
+        <!-- column 1 -->
+        <rect class="d-cond" x="60" y="430" width="190" height="46" rx="6"/>
+        <text class="d-title" x="155" y="450" text-anchor="middle">FiLM adapter 1</text>
+        <text class="d-sub" x="155" y="467" text-anchor="middle">γ(c), β(c)</text>
+        <rect class="d-layer" x="60" y="510" width="190" height="58" rx="6"/>
+        <text class="d-title" x="155" y="533" text-anchor="middle">Interaction layer 1</text>
+        <text class="d-sub" x="155" y="553" text-anchor="middle">messages · faded sum · update</text>
+        <circle class="d-circle" cx="278" cy="539" r="12"/>
+        <text class="d-op" x="278" y="544" text-anchor="middle">⊙</text>
+        <path class="d-line" d="M250,539 H266" marker-end="url(#ah)"/>
+        <path class="d-line" d="M250,453 H278 V527" marker-end="url(#ah)"/>
+        <path class="d-line" d="M290,539 H310" marker-end="url(#ah)"/>
+
+        <!-- column 2 -->
+        <rect class="d-cond" x="310" y="430" width="190" height="46" rx="6"/>
+        <text class="d-title" x="405" y="450" text-anchor="middle">FiLM adapter 2</text>
+        <text class="d-sub" x="405" y="467" text-anchor="middle">γ(c), β(c)</text>
+        <rect class="d-layer" x="310" y="510" width="190" height="58" rx="6"/>
+        <text class="d-title" x="405" y="533" text-anchor="middle">Interaction layer 2</text>
+        <text class="d-sub" x="405" y="553" text-anchor="middle">messages · faded sum · update</text>
+        <circle class="d-circle" cx="528" cy="539" r="12"/>
+        <text class="d-op" x="528" y="544" text-anchor="middle">⊙</text>
+        <path class="d-line" d="M500,539 H516" marker-end="url(#ah)"/>
+        <path class="d-line" d="M500,453 H528 V527" marker-end="url(#ah)"/>
+        <path class="d-line" d="M540,539 H566"/>
+        <text class="d-title" x="590" y="545" text-anchor="middle">⋯</text>
+        <path class="d-line" d="M612,539 H640" marker-end="url(#ah)"/>
+
+        <!-- column 8 -->
+        <rect class="d-cond" x="640" y="430" width="190" height="46" rx="6"/>
+        <text class="d-title" x="735" y="450" text-anchor="middle">FiLM adapter 8</text>
+        <text class="d-sub" x="735" y="467" text-anchor="middle">γ(c), β(c)</text>
+        <rect class="d-layer" x="640" y="510" width="190" height="58" rx="6"/>
+        <text class="d-title" x="735" y="533" text-anchor="middle">Interaction layer 8</text>
+        <text class="d-sub" x="735" y="553" text-anchor="middle">messages · faded sum · update</text>
+        <circle class="d-circle" cx="858" cy="539" r="12"/>
+        <text class="d-op" x="858" y="544" text-anchor="middle">⊙</text>
+        <path class="d-line" d="M830,539 H846" marker-end="url(#ah)"/>
+        <path class="d-line" d="M830,453 H858 V527" marker-end="url(#ah)"/>
+
+        <!-- band legend -->
+        <text class="d-title" x="1030" y="470" text-anchor="middle">Interaction layers × 8</text>
+        <text class="d-sub" x="1030" y="492" text-anchor="middle">1,024 hidden units · ~80M parameters</text>
+        <text class="d-sub" x="1030" y="512" text-anchor="middle">all weights trained in both stages (none frozen)</text>
+        <text class="d-note" x="1030" y="532" text-anchor="middle">⊙ : h ← h · (1 + γ) + β, after LayerNorm</text>
+
+        <!-- buses into the layer band -->
+        <path class="d-line" d="M880,294 V412 H155 V430" marker-end="url(#ah)"/>
+        <path class="d-line" d="M405,412 V430" marker-end="url(#ah)"/>
+        <path class="d-line" d="M735,412 V430" marker-end="url(#ah)"/>
+        <path class="d-line" d="M560,294 V398 H50 V539 H60" marker-end="url(#ah)"/>
+        <path class="d-line d-edge" d="M40,294 V590 H735 V568" marker-end="url(#ah)"/>
+        <path class="d-line d-edge" d="M155,590 V568" marker-end="url(#ah)"/>
+        <path class="d-line d-edge" d="M405,590 V568" marker-end="url(#ah)"/>
+        <text class="d-note" x="560" y="390" text-anchor="middle">h</text>
+        <text class="d-note" x="300" y="603" text-anchor="middle">edges + edge features (shared by every layer)</text>
+        <text class="d-note" x="600" y="407" text-anchor="middle">c (to every adapter)</text>
+
+        <!-- outputs -->
+        <path class="d-line" d="M858,551 V640" marker-end="url(#ah)"/>
+        <rect class="d-band-out" x="40" y="640" width="1120" height="36" rx="6"/>
+        <text class="d-title" x="600" y="663" text-anchor="middle">Output heads</text>
+        <path class="d-line" d="M182,676 V710" marker-end="url(#ah)"/>
+        <path class="d-line" d="M467,676 V710" marker-end="url(#ah)"/>
+        <path class="d-line" d="M752,676 V710" marker-end="url(#ah)"/>
+        <path class="d-line" d="M1037,676 V710" marker-end="url(#ah)"/>
+
+        <rect class="d-box" x="60" y="710" width="245" height="66" rx="6"/>
+        <text class="d-title" x="182" y="733" text-anchor="middle">Predicted position noise</text>
+        <text class="d-sub" x="182" y="753" text-anchor="middle">ε̂ₓ ∈ ℝ<tspan dy="-5" font-size="9">K×3</tspan></text>
+        <text class="d-note" x="182" y="769" text-anchor="middle">per site, kept on its Wyckoff subspace</text>
+
+        <rect class="d-box" x="345" y="710" width="245" height="66" rx="6"/>
+        <text class="d-title" x="467" y="733" text-anchor="middle">Predicted cell noise</text>
+        <text class="d-sub" x="467" y="753" text-anchor="middle">ε̂ₖ ∈ ℝ<tspan dy="-5" font-size="9">6</tspan></text>
+        <text class="d-note" x="467" y="769" text-anchor="middle">from mean of sites, ℓ, c, site and atom counts</text>
+
+        <rect class="d-box" x="630" y="710" width="245" height="66" rx="6"/>
+        <text class="d-title" x="752" y="733" text-anchor="middle">Wyckoff label logits</text>
+        <text class="d-sub" x="752" y="753" text-anchor="middle">ℝ<tspan dy="-5" font-size="9">K×|W|</tspan></text>
+        <text class="d-note" x="752" y="769" text-anchor="middle">per site, this space group's positions only</text>
+
+        <rect class="d-box" x="915" y="710" width="245" height="66" rx="6"/>
+        <text class="d-title" x="1037" y="733" text-anchor="middle">Element logits</text>
+        <text class="d-sub" x="1037" y="753" text-anchor="middle">ℝ<tspan dy="-5" font-size="9">K×|A|</tspan></text>
+        <text class="d-note" x="1037" y="769" text-anchor="middle">per site, allowed elements only</text>
+      </svg>
+    </div>
+    <div class="grid2">
+      <div class="card">
+        <h4>Reading the diagram</h4>
+        <ul>
+          <li><span class="swatch sw-pos"></span>Blue band: what the network receives at one denoising step.</li>
+          <li><span class="swatch sw-cell"></span>Amber boxes: the request path, from encoding to the FiLM adapters and the two classifier heads.</li>
+          <li><span class="swatch sw-lab"></span>Teal band: the 8 interaction layers, each followed by a FiLM adapter (⊙).</li>
+          <li>K = 24 site slots; empty slots never enter the graph.</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h4>Compared with MatterGen's diagram</h4>
+        <ul>
+          <li><strong>Same pattern:</strong> noisy crystal + time in, a periodic radius graph, a property adapter feeding every block, noise predictions out.</li>
+          <li><strong>Backbone:</strong> MatterGen uses GemNet-T blocks (with angles); ours uses invariant message-passing layers (distances + directions, no angles).</li>
+          <li><strong>Adapter type:</strong> MatterGen adds an atom-specific correction before each block, h + Mixin(Adapt([h, property])), one adapter per property, switched off when the property is absent. Ours scales and shifts after each layer, h·(1 + γ(c)) + β(c), with one shared condition vector (including the noise level).</li>
+          <li><strong>Training the blocks:</strong> MatterGen fine-tunes all weights by default and can optionally freeze its pretrained blocks so only the adapters learn (the frozen variant is what its figure shows); ours trains every weight in both stages.</li>
+          <li><strong>What it generates:</strong> MatterGen generates every atom in the cell (atom types, positions, lattice); ours generates only the unique atoms, plus their Wyckoff labels, a space group and a site count.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- LOOPS -->
+  <section id="loops">
+    <div class="sec-head"><span class="eyebrow">Overview</span><h2>Training and generation loops</h2><p class="muted">The network above runs once per step. Diffusion is the loop around it: in training it is shown crystals with noise added on purpose; in generation it is applied 500 times to turn noise into a crystal.</p></div>
+    <div class="diagram-wrap">
+      <svg class="diagram" viewBox="0 0 1200 440" role="img" aria-labelledby="lp-title lp-desc">
+        <title id="lp-title">Training and generation loops</title>
+        <desc id="lp-desc">Training: real crystal and request, pick a random noise level, add noise, run the denoising network, compare with the true noise, update weights, repeat. Generation: request, draw space group and site count, start from pure noise, run the denoising network, take a reverse step, repeat 500 times, then decode the full crystal.</desc>
+        <defs>
+          <marker id="ah3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="d-arrow" d="M0,0 L10,5 L0,10 z"/></marker>
+        </defs>
+
+        <!-- training lane -->
+        <rect class="d-band-layer" x="20" y="20" width="1160" height="175" rx="10"/>
+        <text class="d-band-title" x="36" y="46">Training: one step, repeated over many batches</text>
+
+        <rect class="d-box" x="40" y="68" width="160" height="72" rx="6"/>
+        <text class="d-title" x="120" y="92" text-anchor="middle">Real crystal</text>
+        <text class="d-small" x="120" y="112" text-anchor="middle">+ request, row weight</text>
+        <text class="d-small" x="120" y="128" text-anchor="middle">(from the master table)</text>
+
+        <rect class="d-box" x="230" y="68" width="120" height="72" rx="6"/>
+        <text class="d-title" x="290" y="92" text-anchor="middle">Random t</text>
+        <text class="d-small" x="290" y="112" text-anchor="middle">noise level</text>
+        <text class="d-small" x="290" y="128" text-anchor="middle">t ~ U(0, 1]</text>
+
+        <rect class="d-box" x="380" y="68" width="200" height="72" rx="6"/>
+        <text class="d-title" x="480" y="92" text-anchor="middle">Add noise</text>
+        <text class="d-small" x="480" y="112" text-anchor="middle">wrap positions · noise the cell</text>
+        <text class="d-small" x="480" y="128" text-anchor="middle">MASK labels · drop request 15%</text>
+
+        <rect class="d-layer" x="610" y="68" width="170" height="72" rx="6"/>
+        <text class="d-title" x="695" y="92" text-anchor="middle">Denoising network</text>
+        <text class="d-small" x="695" y="112" text-anchor="middle">the architecture</text>
+        <text class="d-small" x="695" y="128" text-anchor="middle">diagram above</text>
+
+        <rect class="d-box" x="810" y="68" width="170" height="72" rx="6"/>
+        <text class="d-title" x="895" y="92" text-anchor="middle">Compare</text>
+        <text class="d-small" x="895" y="112" text-anchor="middle">with the noise added</text>
+        <text class="d-small" x="895" y="128" text-anchor="middle">loss × row weight</text>
+
+        <rect class="d-out" x="1010" y="68" width="150" height="72" rx="6"/>
+        <text class="d-title" x="1085" y="92" text-anchor="middle">Update weights</text>
+        <text class="d-small" x="1085" y="112" text-anchor="middle">AdamW · clipping</text>
+        <text class="d-small" x="1085" y="128" text-anchor="middle">averaged (EMA) copy</text>
+
+        <path class="d-line" d="M200,104 H230" marker-end="url(#ah3)"/>
+        <path class="d-line" d="M350,104 H380" marker-end="url(#ah3)"/>
+        <path class="d-line" d="M580,104 H610" marker-end="url(#ah3)"/>
+        <path class="d-line" d="M780,104 H810" marker-end="url(#ah3)"/>
+        <path class="d-line" d="M980,104 H1010" marker-end="url(#ah3)"/>
+        <path class="d-line d-edge" d="M1085,140 V168 H120 V140" marker-end="url(#ah3)"/>
+        <text class="d-note" x="600" y="185" text-anchor="middle">next batch: pretraining 300k steps, then fine-tuning 50k steps</text>
+
+        <!-- generation lane -->
+        <rect class="d-band-in" x="20" y="220" width="1160" height="205" rx="10"/>
+        <text class="d-band-title" x="36" y="246">Generation: 500 steps, from t = 1 (noise) to t = 0 (crystal)</text>
+
+        <rect class="d-cond" x="40" y="268" width="110" height="72" rx="6"/>
+        <text class="d-title" x="95" y="292" text-anchor="middle">Request</text>
+        <text class="d-small" x="95" y="312" text-anchor="middle">ion, voltage,</text>
+        <text class="d-small" x="95" y="328" text-anchor="middle">capacity</text>
+
+        <rect class="d-box" x="175" y="268" width="170" height="72" rx="6"/>
+        <text class="d-title" x="260" y="292" text-anchor="middle">Space group + count</text>
+        <text class="d-small" x="260" y="312" text-anchor="middle">drawn once from</text>
+        <text class="d-small" x="260" y="328" text-anchor="middle">the two heads</text>
+
+        <rect class="d-box" x="370" y="268" width="140" height="72" rx="6"/>
+        <text class="d-title" x="440" y="292" text-anchor="middle">Pure noise</text>
+        <text class="d-small" x="440" y="312" text-anchor="middle">random positions, cell</text>
+        <text class="d-small" x="440" y="328" text-anchor="middle">all labels hidden</text>
+
+        <rect class="d-layer" x="535" y="268" width="160" height="72" rx="6"/>
+        <text class="d-title" x="615" y="292" text-anchor="middle">Denoising network</text>
+        <text class="d-small" x="615" y="312" text-anchor="middle">conditioned + unconditioned</text>
+        <text class="d-small" x="615" y="328" text-anchor="middle">(guidance)</text>
+
+        <rect class="d-box" x="720" y="268" width="220" height="72" rx="6"/>
+        <text class="d-title" x="830" y="292" text-anchor="middle">Reverse step</text>
+        <text class="d-small" x="830" y="312" text-anchor="middle">corrector + predictor on positions</text>
+        <text class="d-small" x="830" y="328" text-anchor="middle">DDIM on cell · reveal some labels</text>
+
+        <rect class="d-out" x="965" y="268" width="195" height="72" rx="6"/>
+        <text class="d-title" x="1062" y="292" text-anchor="middle">Decode</text>
+        <text class="d-small" x="1062" y="312" text-anchor="middle">symmetry copies → full cell</text>
+        <text class="d-small" x="1062" y="328" text-anchor="middle">→ CIF, then screening</text>
+
+        <path class="d-line" d="M150,304 H175" marker-end="url(#ah3)"/>
+        <path class="d-line" d="M345,304 H370" marker-end="url(#ah3)"/>
+        <path class="d-line" d="M510,304 H535" marker-end="url(#ah3)"/>
+        <path class="d-line" d="M695,304 H720" marker-end="url(#ah3)"/>
+        <path class="d-line" d="M940,304 H965" marker-end="url(#ah3)"/>
+        <text class="d-note" x="952" y="296" text-anchor="middle">t = 0</text>
+        <path class="d-line d-edge" d="M830,340 V372 H615 V340" marker-end="url(#ah3)"/>
+        <text class="d-note" x="722" y="392" text-anchor="middle">t decreases · repeat 500 times</text>
+        <text class="d-note" x="600" y="414" text-anchor="middle">all Wyckoff labels are decided by t = 0.3; each element is revealed one step after its site's Wyckoff label</text>
+      </svg>
+    </div>
+  </section>
+
+  <!-- 1 -->
+  <section id="what">
+    <div class="sec-head"><span class="eyebrow">Section 1</span><h2>What the model generates</h2></div>
+    <div class="prose"><p>A crystal is a space group, a number of unique sites, and for each site a Wyckoff position, an element and fractional coordinates, plus the unit cell. The model learns one probability, factored into three parts:</p></div>
+    <div class="factor" aria-label="Factorisation of the model">
+      <div class="fpart"><span class="m">p(sg | c)</span><b>Space group</b><small>A classifier on the request, sampled once</small></div>
+      <span class="times">×</span>
+      <div class="fpart"><span class="m">p(n | c, sg)</span><b>Number of sites</b><small>A classifier on the request and the group, sampled once</small></div>
+      <span class="times">×</span>
+      <div class="fpart"><span class="m">p(W, A, X, k | c, sg, n)</span><b>Everything else</b><small>Wyckoff positions W, elements A, coordinates X and cell k, generated jointly by diffusion</small></div>
+    </div>
+    <div class="tw"><table>
+      <thead><tr><th>Symbol</th><th>Meaning</th><th>How it is generated</th></tr></thead>
+      <tbody>
+        <tr><th><i class="m">c</i></th><td>Request: ion, voltage, capacity (+ stability, volume change, data source)</td><td>Given</td></tr>
+        <tr><th><i class="m">sg</i></th><td>Space group, 1–230</td><td>Classifier, sampled once</td></tr>
+        <tr><th><i class="m">n</i></th><td>Number of unique sites, 1–24</td><td>Classifier, sampled once</td></tr>
+        <tr><th><i class="m">W</i></th><td>Wyckoff position of each site</td><td><span class="swatch sw-lab"></span>Masked diffusion</td></tr>
+        <tr><th><i class="m">A</i></th><td>Element of each site</td><td><span class="swatch sw-lab"></span>Masked diffusion</td></tr>
+        <tr><th><i class="m">X</i></th><td>Fractional coordinates of each site, in [0, 1)³</td><td><span class="swatch sw-pos"></span>Wrapped-normal diffusion</td></tr>
+        <tr><th><i class="m">k</i></th><td>Unit cell as a 6-number k-vector</td><td><span class="swatch sw-cell"></span>Gaussian (DDPM) diffusion</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <!-- 2 -->
+  <section id="inputs">
+    <div class="sec-head"><span class="eyebrow">Section 2</span><h2>Inputs to the model</h2></div>
+    <div class="tw"><table>
+      <thead><tr><th>Input</th><th>Shape</th><th>Encoding</th></tr></thead>
+      <tbody>
+        <tr><th>Elements</th><td>24 slots</td><td>Token = atomic number + 1; special tokens EMPTY (unused slot) and MASK (hidden by noise)</td></tr>
+        <tr><th>Wyckoff positions</th><td>24 slots</td><td>One token per (space group, Wyckoff position). Each carries a projection P·x + p onto its allowed subspace, a multiplicity, and its number of free coordinates (0–3)</td></tr>
+        <tr><th>Coordinates</th><td>24 × 3</td><td>Fractional, in [0, 1)</td></tr>
+        <tr><th>Cell</th><td>6</td><td>k-vector: L = exp(Σᵢ kᵢBᵢ) with six fixed symmetric matrices Bᵢ. Standardised with the training mean and spread; components fixed by the crystal system are held at their values</td></tr>
+        <tr><th>Space group</th><td>1</td><td>1–230</td></tr>
+        <tr><th>Conditions</th><td>6 values + 6 flags</td><td>The flags say which conditions are given</td></tr>
+        <tr><th>Noise level</th><td>1</td><td>t in (0, 1]</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <!-- 3 -->
+  <section id="diffusion">
+    <div class="sec-head"><span class="eyebrow">Section 3</span><h2>The diffusion processes</h2><p class="muted">Time runs from t = 0 (clean crystal) to t = 1 (pure noise). Each part of the crystal is noised with a process suited to its type of data.</p></div>
+
+    <div class="block">
+      <h3>How much noise each part carries over time</h3>
+      <div class="strip" role="img" aria-label="Noise over time: positions and cell are noisy across the whole range; labels are hidden only above t = 0.3">
+        <div class="strip-row"><span><span class="swatch sw-pos"></span>Positions</span><div class="bar pos"><span></span></div></div>
+        <div class="strip-row"><span><span class="swatch sw-cell"></span>Cell</span><div class="bar cell"><span></span></div></div>
+        <div class="strip-row"><span><span class="swatch sw-lab"></span>Labels hidden</span><div class="bar lab"><span></span><i class="marker"></i></div></div>
+        <div class="axis"><span></span><div><span>t = 0 · clean</span><span>0.3 · all labels known</span><span>t = 1 · noise</span></div></div>
+      </div>
+    </div>
+
+    <div class="grid2">
+      <div class="card">
+        <h4><span class="swatch sw-pos"></span>3.1 · Coordinates: variance-exploding wrapped normal</h4>
+        <p>Noise schedule, geometric between 0.005 and 0.5:</p>
+        <div class="eq pos">σ(<i>t</i>) = σ<sub>min</sub><sup>1−<i>t</i></sup> · σ<sub>max</sub><sup><i>t</i></sup></div>
+        <p>Forward process: Gaussian noise wrapped onto the repeating cell, restricted to the site's allowed subspace once its Wyckoff position is known:</p>
+        <div class="eq pos"><i>x<sub>t</sub></i> = ( <i>x</i><sub>0</sub> + P · σ(<i>t</i>) · ε ) mod 1,&nbsp;&nbsp; ε ~ 𝒩(0, I)<span class="note">Density: a wrapped normal, q(x<sub>t</sub> | x<sub>0</sub>) = Σ<sub>k</sub> 𝒩(x<sub>t</sub>; x<sub>0</sub> + k, σ²I)</span></div>
+        <p>Target, with <i class="m">d</i> = the shortest displacement x<sub>t</sub> − x<sub>0</sub>:</p>
+        <div class="eq pos">ε̃ = −σ∇log q = Σ<sub><i>k</i>=−3…3</sub> <i>w<sub>k</sub></i> <span class="frac"><span><i>d</i> + <i>k</i></span><span>σ</span></span>,&nbsp;&nbsp; <i>w<sub>k</sub></i> = softmax<sub><i>k</i></sub>( −(<i>d</i>+<i>k</i>)² / 2σ² )</div>
+        <div class="eq pos">ε* = <span class="frac"><span>P · ε̃</span><span>RMS(σ)</span></span><span class="note">Projected and scaled to unit size at every noise level. Without the RMS, the target shrinks to about 3% of its size at σ = 0.5.</span></div>
+      </div>
+
+      <div class="card">
+        <h4><span class="swatch sw-cell"></span>3.2 · Cell: DDPM on the k-vector</h4>
+        <div class="eq cell"><i>k<sub>t</sub></i> = √ᾱ(<i>t</i>) · <i>k</i><sub>0</sub> + √(1 − ᾱ(<i>t</i>)) · ε<span class="note">Free components only; components fixed by the crystal system are reset after every update.</span></div>
+        <div class="eq cell">ᾱ(<i>t</i>) = <span class="frac"><span><i>f</i>(<i>t</i>)</span><span><i>f</i>(0)</span></span>,&nbsp;&nbsp; <i>f</i>(<i>t</i>) = cos²( <span class="frac"><span><i>t</i> + 0.008</span><span>1.008</span></span> · <span class="frac"><span>π</span><span>2</span></span> )</div>
+        <p><strong>Target:</strong> ε on the free components. The k-vector is an ordinary 6-number vector, so standard Gaussian diffusion fits it, and any k gives a valid cell.</p>
+      </div>
+
+      <div class="card">
+        <h4><span class="swatch sw-lab"></span>3.3 · Wyckoff positions and elements: masked diffusion</h4>
+        <div class="eq"><i>m</i>(<i>t</i>) = clip( <span class="frac"><span><i>t</i> − 0.3</span><span>0.7</span></span>, 0, 1 )</div>
+        <ul>
+          <li>A site's <strong>Wyckoff position</strong> is hidden with probability m(t), so everything is visible below t = 0.3.</li>
+          <li>Its <strong>element</strong> is hidden whenever the Wyckoff position is, plus with probability 0.1 otherwise. The extra hiding teaches "choose an element for a known site".</li>
+          <li>Hidden values become the MASK token. <strong>Targets:</strong> the true position and element of each hidden real site.</li>
+        </ul>
+      </div>
+
+      <div class="card">
+        <h4>3.4 · Space group and site count</h4>
+        <p>Not diffused. Each is predicted from the request with cross-entropy, and at generation drawn once, before denoising begins.</p>
+        <p class="muted">Why this split: positions repeat and have no centre (so wrapped, non-shrinking noise); the cell is an ordinary vector (so Gaussian noise); labels are categories (so hiding them is the noise).</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- 4 -->
+  <section id="network">
+    <div class="sec-head"><span class="eyebrow">Section 4</span><h2>The denoising network</h2><p class="muted">A message-passing graph neural network: 8 layers × 1,024 hidden units, about 80 million parameters. It reads the noisy crystal and predicts the noise in every part at once.</p></div>
+
+    <div class="grid2">
+      <div class="block">
+        <div class="stack" aria-label="Network diagram">
+          <div class="layer"><b>Request + noise level</b><span>ion, voltage, capacity, stability, volume change, source, t</span><span class="side">→ condition vector c (512)</span></div>
+          <div class="layer"><b>Node embeddings</b><span>element + Wyckoff position + space group + Fourier(position)</span><span class="side">→ FiLM with c → h (1024 per site)</span></div>
+          <div class="layer"><b>Periodic graph</b><span>every copy of every site within 6 Å, under all symmetry operations and cell shifts</span><span class="side">edges carry distance RBFs, direction Fourier features, a cell summary</span></div>
+          <div class="layer repeat"><b>Interaction layer × 8</b><span>messages → smooth-weighted sum → update → FiLM with c</span></div>
+          <div class="layer"><b>Output heads</b><span>per site: element, Wyckoff, position noise · per crystal: cell noise · from c: space group, site count</span></div>
+        </div>
+      </div>
+      <div class="block">
+        <div class="card">
+          <h4>4.1 · Condition and time encoding (512)</h4>
+          <ul>
+            <li><strong>Ion</strong>: a learned vector (10 named ions + "other")</li>
+            <li><strong>Voltage</strong> 0–6 V, <strong>log capacity</strong> 0–7, <strong>stability</strong> 0–0.5 eV/atom, <strong>volume change</strong> 0–0.3: 32 Gaussian bumps each, then projected</li>
+            <li><strong>Source</strong>: a learned vector, used only when needed</li>
+            <li>A missing or dropped field uses its own learned NULL vector</li>
+          </ul>
+          <div class="eq"><i>c</i> = MLP( Σ<sub>fields</sub> <i>e</i><sub>field</sub> ) + MLP( sinusoid(<i>t</i>) )</div>
+        </div>
+        <div class="card">
+          <h4>4.2 · Node initialisation</h4>
+          <div class="eq"><i>h<sub>i</sub></i><sup>(0)</sup> = FiLM( E<sub>elem</sub>(<i>a<sub>i</sub></i>) + E<sub>wyck</sub>(<i>w<sub>i</sub></i>) + E<sub>sg</sub>(sg) + Lin(Fourier(<i>x<sub>i</sub></i>)) , <i>c</i> )</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="grid2">
+      <div class="card">
+        <h4>4.3 · Graph and edge features</h4>
+        <ul>
+          <li><strong>Nodes:</strong> real sites only; empty slots never enter.</li>
+          <li><strong>Edges:</strong> from site i to every distinct copy g(x<sub>j</sub>) + n of every site j within 6 Å, for every symmetry operation g and every cell shift n the cell size needs. Coinciding copies count once.</li>
+        </ul>
+        <div class="eq"><i>e<sub>ij</sub></i> = [ RBF<sub>32</sub>(<i>d<sub>ij</sub></i>) , Fourier<sub>32</sub>(Δ<i>f<sub>ij</sub></i>) ]<span class="note">Distance in Å (0–6 Å) and direction within the cell.</span></div>
+        <div class="eq">env(<i>d</i>) = ½ ( cos(π<i>d</i> / 6) + 1 ),&nbsp;&nbsp; ℓ = MLP(<i>z<sub>k</sub></i>)<span class="note">A smooth fade to zero at 6 Å, and a learned cell summary attached to every edge.</span></div>
+      </div>
+      <div class="card">
+        <h4>4.4 · One interaction layer (× 8)</h4>
+        <div class="eq"><i>m<sub>ij</sub></i> = MLP( [<i>h<sub>i</sub></i>, <i>h<sub>j</sub></i>, <i>e<sub>ij</sub></i>, ℓ] ) · env(<i>d<sub>ij</sub></i>)</div>
+        <div class="eq"><i>a<sub>i</sub></i> = <span class="frac"><span>Σ<sub>j</sub> <i>m<sub>ij</sub></i></span><span>1 + Σ<sub>j</sub> env(<i>d<sub>ij</sub></i>)</span></span></div>
+        <div class="eq"><i>h<sub>i</sub></i> ← <i>h<sub>i</sub></i> + MLP( [<i>h<sub>i</sub></i>, <i>a<sub>i</sub></i>, log(1 + Σ<sub>j</sub> env)] )</div>
+        <div class="eq"><i>h<sub>i</sub></i> ← FiLM( LayerNorm(<i>h<sub>i</sub></i>), <i>c</i> ),&nbsp;&nbsp; FiLM(<i>h</i>, <i>c</i>) = <i>h</i>(1 + γ(<i>c</i>)) + β(<i>c</i>)<span class="note">FiLM starts at zero, so training begins unconditioned. Messages are summed in full precision.</span></div>
+      </div>
+    </div>
+
+    <div class="block">
+      <h3>4.5 · Output heads</h3>
+      <div class="tw"><table>
+        <thead><tr><th>Head</th><th>Per</th><th>Output</th></tr></thead>
+        <tbody>
+          <tr><th>Element</th><td>site</td><td>Probabilities over elements (allowed elements only)</td></tr>
+          <tr><th>Wyckoff</th><td>site</td><td>Probabilities over Wyckoff positions (only those of the space group)</td></tr>
+          <tr><th>Coordinates</th><td>site</td><td>3 numbers: the predicted ε*</td></tr>
+          <tr><th>Cell</th><td>crystal</td><td>6 numbers, from [mean of site features, ℓ, c, log(1 + n), log(1 + atom count)]</td></tr>
+          <tr><th>Space group</th><td>crystal</td><td>230 probabilities, from c</td></tr>
+          <tr><th>Site count</th><td>crystal</td><td>24 probabilities, from c plus a space-group embedding</td></tr>
+        </tbody>
+      </table></div>
+      <p class="muted" style="max-width:70ch">Why ordinary layers are enough: every input (fractional coordinates, distances, k) and every output (fractional noise, k noise, labels) is unchanged when the crystal is rotated, and periodicity comes from wrapping and Fourier features. No rotation-equivariant layers are needed.</p>
+    </div>
+  </section>
+
+  <!-- 5 -->
+  <section id="conditioning">
+    <div class="sec-head"><span class="eyebrow">Section 5</span><h2>Conditioning and guidance</h2></div>
+    <div class="grid2">
+      <div class="card">
+        <h4>Training: learn with and without the request</h4>
+        <p>All conditions are dropped for 15% of rows, and each field independently for another 5%. One network therefore learns both the conditioned model p(· | c) and the unconditioned model p(·).</p>
+      </div>
+      <div class="card">
+        <h4>Generation: classifier-free guidance</h4>
+        <p>Each network call runs twice, with and without the request, and extrapolates toward the request:</p>
+        <div class="eq"><i>ŷ</i> = <i>y</i><sub>uncond</sub> + <i>w</i> ( <i>y</i><sub>cond</sub> − <i>y</i><sub>uncond</sub> )<span class="note">w = 2.5 for the denoiser; w = 1.0 for the space-group and site-count heads, to keep symmetry diverse. Both passes share one graph.</span></div>
+      </div>
+      <div class="card">
+        <h4>Fixed hidden targets</h4>
+        <p>At generation, stability is fixed at 0 eV/atom and volume change at 0.02, steering samples toward stable cathodes with little swelling.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- 6 -->
+  <section id="training">
+    <div class="sec-head"><span class="eyebrow">Section 6</span><h2>Training</h2></div>
+    <div class="block">
+      <h3>6.1 · Loss (per crystal, weighted per row)</h3>
+      <div class="eq">𝓛 = <span class="frac"><span>Σ<sub><i>r</i></sub> <i>w<sub>r</sub></i> [ 𝓛<sub>sg</sub> + 𝓛<sub><i>n</i></sub> + 𝓛<sub><i>W</i></sub> + 𝓛<sub><i>A</i></sub> + 𝓛<sub><i>X</i></sub> + 𝓛<sub><i>k</i></sub> ]</span><span>Σ<sub><i>r</i></sub> <i>w<sub>r</sub></i></span></span></div>
+      <div class="tw"><table>
+        <thead><tr><th>Term</th><th>Definition</th></tr></thead>
+        <tbody>
+          <tr><th>𝓛<sub>sg</sub></th><td>Cross-entropy, space group from c</td></tr>
+          <tr><th>𝓛<sub>n</sub></th><td>Cross-entropy, site count from c and the space group</td></tr>
+          <tr><th>𝓛<sub>W</sub></th><td>Cross-entropy on the Wyckoff positions of hidden real sites</td></tr>
+          <tr><th>𝓛<sub>A</sub></th><td>Cross-entropy on the elements of hidden real sites</td></tr>
+          <tr><th>𝓛<sub>X</sub></th><td>Mean squared error between predicted and true ε*, over real sites</td></tr>
+          <tr><th>𝓛<sub>k</sub></th><td>Mean squared error between predicted and true ε on the free k components</td></tr>
+        </tbody>
+      </table></div>
+      <p class="muted" style="max-width:70ch">Row weight w<sub>r</sub>: DFT 1.0 (0.5 for pairs spanning two databases); ML labels 0.3 × confidence, reduced for uncertain predictions, at least 0.02. The six terms are weighted equally (untuned).</p>
+    </div>
+
+    <div class="grid2">
+      <div class="card">
+        <h4>6.2 · One training step</h4>
+        <ol>
+          <li>Sample t ~ U(0.001, 1) for each crystal.</li>
+          <li>Hide Wyckoff positions with probability m(t), and elements as in 3.3.</li>
+          <li>Add projected wrapped noise to the coordinates and Gaussian noise to the free k components.</li>
+          <li>Drop conditions: 15% all, 5% per field.</li>
+          <li>Run the network once, compute the loss, update the weights.</li>
+        </ol>
+      </div>
+      <div class="card">
+        <h4>Common to both stages</h4>
+        <ul>
+          <li>AdamW, no weight decay; cosine decay to 5% of the peak learning rate</li>
+          <li>Gradient-norm clipping at 1.0</li>
+          <li>Exponential moving average of the weights, decay 0.999</li>
+          <li>bf16 mixed precision, with the cell and message sums in full precision; optional activation checkpointing</li>
+          <li><strong>Monitored:</strong> each loss term, element and Wyckoff accuracy on hidden sites, coordinate error by number of free coordinates, edges per crystal, validation loss, a short check of unconditioned samples</li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="block">
+      <h3>6.3 · Two training stages</h3>
+      <div class="tw"><table>
+        <thead><tr><th></th><th>Stage 1: pretraining</th><th>Stage 2: conditional fine-tuning</th></tr></thead>
+        <tbody>
+          <tr><th>Data</th><td>All training crystals with ≤ 20 sites per primitive cell</td><td>Cathode rows with ≤ 60 sites, labelled with ion, voltage, capacity, volume change</td></tr>
+          <tr><th>Goal</th><td>Learn what valid, stable crystals look like</td><td>Learn how the request changes them</td></tr>
+          <tr><th>Starts from</th><td>Random weights</td><td>Stage 1's averaged weights</td></tr>
+          <tr><th>Batch size</th><td class="num">64</td><td class="num">32</td></tr>
+          <tr><th>Learning rate</th><td class="num">3 × 10⁻⁴</td><td class="num">1 × 10⁻⁴</td></tr>
+          <tr><th>Steps (warm-up)</th><td class="num">300,000 (5,000)</td><td class="num">50,000 (1,000)</td></tr>
+        </tbody>
+      </table></div>
+    </div>
+  </section>
+
+  <!-- 7 -->
+  <section id="generation">
+    <div class="sec-head"><span class="eyebrow">Section 7</span><h2>Generation (the reverse process)</h2><p class="muted">Input: a request c, a size limit B per primitive cell, 500 steps. Cost: about 1,000 network calls per crystal (predictor + corrector at each step), doubled with guidance.</p></div>
+    <div class="grid2">
+      <div class="card">
+        <h4>Before denoising</h4>
+        <ol>
+          <li><strong>Space group:</strong> sg ~ p(sg | c), guidance 1.0.</li>
+          <li><strong>Site count:</strong> n ~ p(n | c, sg), excluding counts whose cheapest filling exceeds B.</li>
+          <li><strong>Start from noise:</strong> sites 1…n MASK, other slots EMPTY; positions uniform in [0, 1)³; free k ~ 𝒩(0, 1).</li>
+        </ol>
+      </div>
+      <div class="card">
+        <h4>After denoising</h4>
+        <p>Apply all the space group's symmetry operations to the unique atoms to rebuild the full cell, then write it out as a CIF.</p>
+      </div>
+    </div>
+
+    <div class="block">
+      <h3>Each step, from time t to the next time s</h3>
+      <div class="grid2">
+        <div class="card">
+          <h4><span class="swatch sw-pos"></span>Corrector (Langevin, on allowed subspaces)</h4>
+          <div class="eq pos"><i>x</i> ← <i>x</i> + η <i>s</i><sub>θ</sub> + √(2η) · <i>z</i></div>
+          <div class="eq pos">η = 10⁻⁵ (σ<sub><i>t</i></sub> / σ<sub>min</sub>)²,&nbsp;&nbsp; <i>s</i><sub>θ</sub> = − <span class="frac"><span>ε̂ · RMS(σ<sub><i>t</i></sub>)</span><span>σ<sub><i>t</i></sub></span></span></div>
+        </div>
+        <div class="card">
+          <h4><span class="swatch sw-pos"></span>Predictor (reverse VE SDE, Euler–Maruyama)</h4>
+          <div class="eq pos"><i>x</i> ← <i>x</i> + (σ<sub><i>t</i></sub>² − σ<sub><i>s</i></sub>²) <i>s</i><sub>θ</sub> + √(σ<sub><i>t</i></sub>² − σ<sub><i>s</i></sub>²) · <i>z</i><span class="note">Projected onto each site's allowed subspace, then wrapped into [0, 1).</span></div>
+        </div>
+        <div class="card">
+          <h4><span class="swatch sw-cell"></span>Cell (DDIM, deterministic)</h4>
+          <div class="eq cell"><i>k̂</i><sub>0</sub> = <span class="frac"><span><i>k<sub>t</sub></i> − √(1 − ᾱ<sub><i>t</i></sub>) ε̂</span><span>√ᾱ<sub><i>t</i></sub></span></span></div>
+          <div class="eq cell"><i>k<sub>s</sub></i> = √ᾱ<sub><i>s</i></sub> <i>k̂</i><sub>0</sub> + √(1 − ᾱ<sub><i>s</i></sub>) ε̂</div>
+        </div>
+        <div class="card">
+          <h4><span class="swatch sw-lab"></span>Elements</h4>
+          <p>Reveal the element of every site whose Wyckoff position is already known. At a crystal's first reveal, if the working ion is absent, the site most likely to hold it receives it.</p>
+        </div>
+        <div class="card">
+          <h4><span class="swatch sw-lab"></span>Wyckoff positions</h4>
+          <p>Each still-hidden site is revealed with probability</p>
+          <div class="eq">1 − <span class="frac"><span><i>m</i>(<i>s</i>)</span><span><i>m</i>(<i>t</i>)</span></span><span class="note">so every position is decided by t = 0.3.</span></div>
+          <p>Sites are revealed one at a time. A choice is allowed only if it belongs to the space group, its copies still fit B after reserving the cheapest completion of the other hidden sites, and it isn't a fixed point already taken. The atom is then moved onto its allowed position.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 8 -->
+  <section id="settings">
+    <div class="sec-head"><span class="eyebrow">Section 8</span><h2>Settings at a glance</h2></div>
+    <div class="tw"><table>
+      <thead><tr><th>Setting</th><th>Value</th></tr></thead>
+      <tbody>
+        <tr><th>Hidden size × layers</th><td class="num">1,024 × 8 (about 80M parameters)</td></tr>
+        <tr><th>Condition / time embedding</th><td class="num">512</td></tr>
+        <tr><th>Neighbour cutoff</th><td class="num">6 Å, up to 4 cell shifts per axis</td></tr>
+        <tr><th>Distance RBFs / Fourier frequencies</th><td class="num">32 / 32</td></tr>
+        <tr><th>Maximum unique sites</th><td class="num">24</td></tr>
+        <tr><th>Coordinate noise range</th><td class="num">σ 0.005 → 0.5</td></tr>
+        <tr><th>Cell schedule</th><td>Cosine, offset 0.008</td></tr>
+        <tr><th>All labels decided by</th><td class="num">t = 0.3</td></tr>
+        <tr><th>Extra element masking</th><td class="num">0.1</td></tr>
+        <tr><th>Condition dropout</th><td class="num">15% all + 5% per field</td></tr>
+        <tr><th>Guidance</th><td class="num">2.5 denoiser; 1.0 space group and site count</td></tr>
+        <tr><th>Sampling</th><td class="num">500 steps, predictor + corrector; corrector step 10⁻⁵</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <!-- SCREENING -->
+  <section id="screening">
+    <div class="sec-head"><span class="eyebrow">After generation</span><h2>Screening and evaluation</h2><p class="muted">Every returned structure must pass every check. Most candidates are removed along the way; the bar widths show the order of the filters, not measured counts.</p></div>
+    <div class="diagram-wrap">
+      <svg class="diagram funnel" viewBox="0 0 1200 340" role="img" aria-labelledby="fn-title fn-desc">
+        <title id="fn-title">Screening funnel</title>
+        <desc id="fn-desc">From about 1,000 generated candidates through basic validity, uniqueness and novelty, MLIP relaxation, discharged stability, charged stability and usability checks to the top 5 ranked structures.</desc>
+        <rect class="d-funnel" x="100" y="16" width="1000" height="32" rx="5"/>
+        <text class="d-title" x="600" y="37" text-anchor="middle">Generated · ~1,000 candidates per request</text>
+        <rect class="d-funnel" x="160" y="56" width="880" height="32" rx="5"/>
+        <text class="d-title" x="600" y="77" text-anchor="middle">Basic validity · sensible cell, atoms ≥ 0.5 Å apart, charge-balanced, ion present</text>
+        <rect class="d-funnel" x="220" y="96" width="760" height="32" rx="5"/>
+        <text class="d-title" x="600" y="117" text-anchor="middle">Unique among samples · novel vs both datasets</text>
+        <rect class="d-funnel" x="280" y="136" width="640" height="32" rx="5"/>
+        <text class="d-title" x="600" y="157" text-anchor="middle">Relaxed with the chosen MLIP (up to 200)</text>
+        <rect class="d-funnel" x="340" y="176" width="520" height="32" rx="5"/>
+        <text class="d-title" x="600" y="197" text-anchor="middle">Discharged stable · E_hull ≤ 0.03 eV/atom</text>
+        <rect class="d-funnel" x="400" y="216" width="400" height="32" rx="5"/>
+        <text class="d-title" x="600" y="237" text-anchor="middle">Charged stable · E_hull ≤ 0.1 eV/atom</text>
+        <rect class="d-funnel" x="460" y="256" width="280" height="32" rx="5"/>
+        <text class="d-title" x="600" y="277" text-anchor="middle">Usable · Q ≥ request, ΔV &lt; 5%, ≥ 2D path</text>
+        <rect class="d-funnel-end" x="520" y="296" width="160" height="32" rx="5"/>
+        <text class="d-title" x="600" y="317" text-anchor="middle">Top 5 · ranked</text>
+      </svg>
+    </div>
+    <div class="grid2">
+      <div class="card">
+        <h4>Ranking</h4>
+        <p>Candidates that pass every check are sorted by how close their achieved voltage is to the target, then by stability. The top 5 are returned as CIF files with a report row each: E<sub>hull</sub>, voltage, capacity, volume change and ion-migration dimensionality.</p>
+      </div>
+      <div class="card">
+        <h4>Pretraining gate</h4>
+        <p>1,000 unconditioned samples from the pretrained model must reach <strong>&gt; 98% validity</strong> and a <strong>15–20% stable, unique and novel</strong> rate before fine-tuning results are trusted.</p>
+      </div>
+      <div class="card">
+        <h4>Does conditioning help?</h4>
+        <p>Requests from held-out chemical systems are run twice: with the request, and with the same model unconditioned, using the same samples, screening and ranking. Conditioning passes if it gives <strong>more usable candidates within ±0.2 V per 1,000</strong> and answers at least as many requests. Results are reported per ion and per 0.5 V bin, with Li as the main result.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- CHECKLIST -->
+  <section id="checklist">
+    <div class="sec-head">
+      <span class="eyebrow">Before model development</span>
+      <h2>Readiness checklist</h2>
+      <p class="muted">Check a codebase built on this design against every item before training. Each item states the expected value or behaviour and how to confirm it. Ticks and notes are shared: everyone this page is shared with sees them live, and anyone with Contributor or Editor access can change them.</p>
+    </div>
+    <p id="ck-status" class="ck-status" role="status">Loading shared ticks…</p>
+    <div class="ck-summary">
+      <div class="ck-progress"><div class="ck-bar"><span id="ck-fill"></span></div><span id="ck-count" class="ck-count">0 of 0 checked</span></div>
+      <div class="ck-actions">
+        <button type="button" id="ck-open-all">Expand all</button>
+        <button type="button" id="ck-close-all">Collapse all</button>
+        <button type="button" id="ck-reset">Clear ticks</button>
+      </div>
+    </div>
+    <div id="ck-root" class="ck-root"></div>
+    <noscript><p class="muted">The checklist needs JavaScript to display.</p></noscript>
+  </section>
+
+  <footer>Describes the model design as of 25 November 2026. Numbers are design settings, not training results.</footer>
+</main>
+
+<script>
+(function () {
+  // [id, check, expected value or behaviour, how to verify]
+  var GROUPS = [
+    { id: "data", title: "1 · Data sources and alignment", items: [
+      ["d1", "Datasets present", "LeMat-Bulk (PBE-compatible subset), LeMat Hull-All, Energy-GNoME cathode set", "Row counts logged after ingest (≈ 5.3M, ≈ 5.34M, 20,454)"],
+      ["d2", "Structures joined to hull values", "Joined by material ID; unmatched rows counted", "Report shows match rate; spot-check a few IDs"],
+      ["d4", "Volume expansion unit", "Explicitly decided: ratio or %, converted to a ratio", "Inspect value range (ratio ≈ 0–0.3)"],
+      ["d6", "Source tag on every row", "DFT or ML, never mixed without the tag", "No row has an empty source"],
+      ["d7", "DFT–ML stability gap measured", "Mean gap on shared structures reported; source becomes a condition if ≥ 0.03 eV/atom", "Energy-check report"],
+      ["d8", "MLIP chosen", "The potential with the lowest hull error vs DFT", "Energy-check report names it and its error"]
+    ]},
+    { id: "clean", title: "2 · Cleaning and standardisation", items: [
+      ["c1", "Atom spacing", "Every pair of atoms ≥ 0.5 Å apart", "Unit test on a structure with overlapping atoms"],
+      ["c2", "Dimensionality and elements", "3D only; no noble gases or f-block", "Unit test; rejection counts by reason"],
+      ["c3", "Hull outliers", "Kept: −0.05 ≤ hull ≤ 0.5 eV/atom", "Rejection count logged"],
+      ["c4", "Size cap", "≤ 100 atoms per cell", "Rejection count logged"],
+      ["c5", "Cathode filters (ML set)", "Intercalation types only; charged stability ≤ 0.1 eV/atom; bottom 25% confidence dropped", "Before/after counts per filter"],
+      ["c6", "Symmetry standardisation", "Tolerance 0.1 Å; idealised; primitive + Niggli cell", "A noisy LiCoO₂ comes back as R-3m with O exactly on (0, 0, z)"],
+    ]},
+    { id: "merge", title: "3 · Merge and deduplication", items: [
+      ["m1", "Within-dataset duplicates", "One row per structural fingerprint (lowest hull kept)", "Count before/after"],
+      ["m2", "Cross-dataset duplicates", "Geometric matching on same formula", "A structure present in both sources appears once"],
+      ["m3", "Overlap rule", "DFT values kept; ML values stored separately for error analysis", "Overlap file exists with both values"]
+    ]},
+    { id: "volt", title: "4 · Voltage mining and labels", items: [
+      ["v1", "Voltage pairs and formula", "V = −[E(IonₓHost) − E(Host) − x·E(Ion metal)] / (z·x); same host framework after removing the ion (ltol 0.2, stol 0.3); same +U setting at both ends and ion-metal reference from the same dataset", "Unit tests on a hand-computed pair and on a mixed-setting pair; inspect a sample of pairs"],
+      ["v4", "Volume change and derived labels", "Pairs with ΔV > 20% rejected; capacity from formula (mAh/g); volume change from the two end states", "Rejection count logged; unit tests"],
+      ["v5", "Known cathodes and outliers", "LiFePO₄ 3.4–3.5 V · LiCoO₂ 3.9–4.0 V · LiMn₂O₄ 4.0–4.1 V; oxides above 6 V or below 1 V flagged for inspection", "Sanity and outlier sections of the mining report"]
+    ]},
+    { id: "weights", title: "5 · Row weights", items: [
+      ["w1", "DFT rows", "Weight 1.0; 0.5 for pairs spanning two databases", "Unit test"],
+      ["w2", "ML rows", "0.3 × normalised confidence ÷ (1 + uncertainty / median uncertainty), at least 0.02", "Unit test on edge cases"],
+      ["w3", "Weights used in the loss", "Loss = Σ weight × per-crystal loss / Σ weight", "A zero-weight row has no effect on gradients"]
+    ]},
+    { id: "repr", title: "6 · Representation", items: [
+      ["r1", "Asymmetric unit", "One canonical representative per symmetry orbit, chosen by a fixed rule", "Same crystal written two ways gives the same encoding"],
+      ["r3", "Wyckoff labels", "Each carries projection, multiplicity, free-coordinate count", "LiFePO₄ gives 4a (mult 4, 0 free), 4c (4, 2), 8d (8, 3)"],
+      ["r4", "Round trip", "Encoding → full crystal matches the original", "Structure-matcher test on known cathodes"],
+      ["r5", "Cell representation", "k-vector: L = exp(Σ kᵢBᵢ); crystal-system components fixed", "Round trip of lengths/angles; any k gives positive volume"],
+      ["r6", "Site slots", "K = 24; unused slots EMPTY", "Crystals with > 24 unique sites dropped and counted"],
+      ["r7", "Element list", "Z ≤ 83, no noble gases or f-block; same list in training and generation", "Rows with other elements dropped and counted"],
+      ["r8", "Condition fields", "Ion, voltage, capacity, stability, volume change, source, each with a present/absent flag", "Non-cathode rows have ion/voltage/capacity marked absent"]
+    ]},
+    { id: "cfg", title: "7 · Model configuration", items: [
+      ["g1", "Hidden size × layers", "1,024 × 8 (≈ 80M parameters)", "Parameter count printed at start"],
+      ["g2", "Condition / time embedding size", "512", "Config"],
+      ["g3", "Neighbour cutoff", "6.0 Å", "Config; graph test"],
+      ["g4", "Cell shifts searched per axis (cap)", "4", "Config"],
+      ["g5", "Symmetry-copy merge tolerance", "1 × 10⁻³ (fractional)", "Config"],
+      ["g6", "Distance RBFs / Fourier frequencies", "32 / 32", "Config"],
+      ["g7", "Coordinate noise range", "σ_min 0.005 → σ_max 0.5 (geometric)", "Config"],
+      ["g8", "Cell noise schedule", "Cosine, offset 0.008", "Config"],
+      ["g11", "Ions known to the model", "Li, Na, K, Mg, Ca, Zn, Al, Rb, Cs, Y + one shared 'other'", "An unknown ion doesn't fail"],
+      ["g12", "Condition ranges", "Voltage 0–6 V · log capacity 0–7 · stability 0–0.5 eV/atom · volume change 0–0.3", "Config"],
+      ["g13", "Activation checkpointing", "Off by default; available", "Config"],
+      ["g14", "Small test configuration", "Shrinks the model (e.g. 2 × 32) for CPU runs", "Test run completes in minutes"]
+    ]},
+    { id: "diff", title: "8 · Diffusion processes", items: [
+      ["f1", "Coordinates: wrapped, variance-exploding", "x_t = (x₀ + P·σ(t)·ε) mod 1", "At t = 1, positions are ~uniform (statistical test)"],
+      ["f3", "Coordinate target has unit scale", "Divided by its RMS at σ", "Target spread ≈ 1.00 at every σ"],
+      ["f4", "Noise kept on Wyckoff subspaces", "Noise and target projected once the label is known", "Site on a mirror never leaves it"],
+      ["f5", "Cell: DDPM on free k components", "ᾱ(0) = 1, ᾱ(1) ≈ 0; fixed components reset after each update", "At t = 1 the free k values are ≈ N(0, 1)"],
+      ["f6", "Labels: masked diffusion", "Hidden with probability clamp((t − 0.3)/0.7, 0, 1)", "No label hidden below t = 0.3"],
+      ["f7", "Elements after Wyckoff labels", "Element hidden whenever its Wyckoff label is", "Unit test on masks"],
+      ["f8", "Space group and site count", "Not diffused; sampled once from the two heads", "Inspection"]
+    ]},
+    { id: "net", title: "9 · Denoising network", items: [
+      ["n1", "Periodic graph is complete", "Every copy of every site within 6 Å, all symmetry operations and cell shifts", "Neighbour list matches a reference crystallography library on known cathodes"],
+      ["n2", "Small cells handled", "Translated copies included", "Co in LiCoO₂ sees its 6 Co neighbours at 2.82 Å"],
+      ["n3", "Coinciding copies merged", "A copy on a special position counted once", "Neighbour counts match the reference"],
+      ["n4", "Symmetry operations applied correctly", "Image = R·x + t", "Test on a hexagonal and a cubic structure"],
+      ["n6", "Smooth cutoff", "Messages × cosine fade; sum ÷ (1 + Σ fade); soft neighbour count passed on", "Output changes smoothly as a neighbour crosses 6 Å"],
+      ["n7", "FiLM in every layer", "h · (1 + γ(c)) + β(c), on the input and after each of 8 layers; zero-initialised", "At initialisation, element, Wyckoff and position outputs are the same with or without the condition (the cell head reads the condition directly)"],
+      ["n8", "Lattice head inputs", "Mean site features, cell summary, condition, site and atom counts", "Inspection"],
+      ["n10", "Mixed precision safe", "Cell construction and message sums in full precision", "Loss and backward run under bf16 without NaN"]
+    ]},
+    { id: "cond", title: "10 · Conditioning and guidance", items: [
+      ["k1", "Condition dropout in training", "All conditions dropped for 15% of rows; each field another 5%", "Measured drop rates in a batch"],
+      ["k2", "Absent fields", "Replaced by a learned per-field NULL vector", "Inspection"],
+      ["k3", "Denoiser guidance", "w = 2.5 (tune on validation, ~2–3)", "Config"],
+      ["k4", "Space-group and count guidance", "w = 1.0 (separate from the denoiser)", "Config; space-group entropy reported"],
+      ["k5", "Hidden targets at generation", "Stability 0 eV/atom · volume change 0.02", "Config"],
+      ["k6", "Guidance passes share one graph", "Graph built once per network call", "Graph built N times for N steps, not 2N"]
+    ]},
+    { id: "train", title: "11 · Training configuration", items: [
+      ["t1", "Loss", "Space group + site count + Wyckoff + element + position + cell, all weight 1, × row weight", "Each term logged separately"],
+      ["t2", "Stage 1: pretraining", "≤ 20 sites · batch 64 · lr 3 × 10⁻⁴ · 300k steps · 5k warm-up · random init", "Config; parameter count; no pretrained generative weights"],
+      ["t3", "Stage 2: fine-tuning", "Cathode rows ≤ 60 sites · batch 32 · lr 1 × 10⁻⁴ · 50k steps · 1k warm-up · starts from stage 1 averaged weights", "Config"],
+      ["t4", "Optimiser and schedule", "AdamW, weight decay 0; cosine decay to 5% of peak", "Learning-rate log"],
+      ["t5", "Stability", "Gradient-norm clip 1.0; weight average (EMA) 0.999", "Config"],
+      ["t6", "Monitoring", "Per-term losses, element and Wyckoff accuracy on hidden sites, coordinate error by free coordinates, edges per crystal, validation loss", "Training log"],
+      ["t7", "Checkpoints", "Saved periodically; the model settings stored inside each checkpoint", "Reload a checkpoint and sample with it"],
+      ["t8", "Quick validity check during training", "Decodable, sensible cell, atoms ≥ 0.5 Å apart, charge-balanced", "Reported at the end of each stage"]
+    ]},
+    { id: "gen", title: "12 · Generation", items: [
+      ["q1", "Steps and sampler", "500 steps; predictor + Langevin corrector (step 1 × 10⁻⁵); DDIM on the cell", "Config"],
+      ["q2", "Samples per request", "≈ 1,000; batches of 128", "Config"],
+      ["q3", "Size limit", "20 atoms per primitive cell (pretrained model) / 60 (fine-tuned)", "No sample exceeds it (stress test)"],
+      ["q4", "Fixed points", "Never two sites on the same fixed point", "Stress test across many seeds"],
+      ["q5", "Working ion present", "Every sample contains the requested ion (when enforced)", "Unit test"],
+      ["q6", "Space-group override", "A chosen space group can be forced", "Unit test"],
+      ["q7", "Decode failures explained", "Every failure has a reason (empty, too large, degenerate cell)", "Reasons appear in the candidate table"]
+    ]},
+    { id: "screen", title: "13 · Screening and ranking", items: [
+      ["x1", "Basic validity", "Cell 5–60 Å³/atom, thinnest height ≥ 1.5 Å, aspect ≤ 30; atoms ≥ 0.5 Å; charge balance; ion present", "Unit tests on good and bad cells"],
+      ["x2", "Unique and novel", "Duplicates among samples removed; matches to either dataset marked not novel", "Unit test"],
+      ["x3", "Relaxation", "One MLIP (from the energy check); up to 200 per request", "Config"],
+      ["x4", "Discharged stability", "E_hull ≤ 0.03 eV/atom on the LeMat DFT hull, with corrections", "Known stable compound gives ≈ 0"],
+      ["x5", "Charged stability", "Redox-accessible ions removed; ≥ 3 lowest-electrostatic orderings; E_hull ≤ 0.1 eV/atom", "Unit test on a known cathode"],
+      ["x6", "Usable", "Capacity ≥ request · volume change < 5% · migration ≥ 2D", "Migration test: LiCoO₂ 2D, LiFePO₄ 1D, LiMn₂O₄ 3D"],
+      ["x7", "Ranking and output", "By |V − target|, then E_hull; top 5 CIFs + report row each", "Unit test on ranking"],
+      ["x8", "Stability definition", "Always energy above hull, never formation energy", "Inspection"]
+    ]},
+    { id: "eval", title: "14 · Evaluation", items: [
+      ["e1", "Held-out only", "Evaluation requests from held-out chemical systems", "Inspection"],
+      ["e2", "Pretraining gate", "Validity > 98% · S.U.N. 15–20% on 1,000 unconditioned samples", "Gate report"],
+      ["e3", "Baseline", "Same model unconditioned, same samples, screening and ranking", "Both methods in the report"],
+      ["e4", "Verdict metric", "More usable candidates within ±0.2 V per 1,000 AND hit rate not lower; MAE secondary", "Unit test: fewer answers can't win on MAE alone"],
+      ["e5", "Breakdown", "Per ion and per 0.5 V bin; Li as main result; ion presence and space-group diversity reported", "Report"]
+    ]},
+    { id: "eng", title: "15 · Engineering and reproducibility", items: [
+      ["p1", "One command runs everything", "Download → … → evaluate", "Dry run lists all 11 stages in order"],
+      ["p2", "Resumable stages", "Finished stages skipped unless settings change; single stages can be forced or selected", "Rerun skips finished stages"],
+      ["p3", "No hard-coded numbers", "Every threshold, path and hyperparameter in configuration", "Test or review"],
+      ["p4", "Test mode without network", "Whole pipeline on small synthetic data, on CPU, in minutes", "Run it"],
+      ["p5", "Unit tests pass", "Voltage formula, filters, weights, dedup, split, ranking, symmetry, graph, diffusion, constraints", "Test suite green"],
+      ["p6", "Seeds fixed", "All randomness seeded; results reproducible", "Two identical runs match"],
+      ["p7", "Logging", "Counts in/out, filters applied and timing per stage", "Reports folder"],
+      ["p8", "Large files kept out of version control", "Data, checkpoints, outputs ignored", "Repository check"]
+    ]},
+    { id: "hw", title: "16 · Compute and environment", items: [
+      ["h1", "Data preparation machine", "16+ CPU cores, ≥ 64 GB RAM, tens of GB of disk", "Before stages 1–8"],
+      ["h2", "Training GPU", "One 80 GB GPU for 8 × 1024 (or reduce width/batch for 40 GB)", "Before stage 9"],
+      ["h3", "Software", "Python ≥ 3.10, PyTorch (CUDA build), pymatgen, spglib, ASE, SMACT, one MLIP package", "Environment check"]
+    ]}
+  ];
+
+  // Why each check is needed: what it protects against and what goes wrong without it.
+  var WHY = {
+    // 1 · Data sources and alignment
+    d1: "Every later stage assumes all three sources are complete. A partial download silently shrinks the training set, skews the ion and voltage distribution, and makes results impossible to reproduce. Comparing row counts with the published sizes is the cheapest way to catch a truncated or wrong download before hours of processing are spent on it.",
+    d2: "The hull table has no structures of its own, so stability values only become usable once joined to the right structure. A wrong or partial join attaches stability to the wrong crystal or drops rows without warning, and every stability filter, label and weight downstream would then be wrong.",
+    d4: "The ML dataset doesn't say whether volume expansion is a ratio or a percentage. Read as the wrong one, a 5% expansion becomes 500% or 0.05%, so the volume-change condition, the ΔV < 5% acceptance test and the hidden target at generation would all be meaningless.",
+    d6: "DFT values and ML predictions differ in accuracy, so the model weights them differently and the evaluation reports them separately. Without a tag on every row, the two kinds of label mix invisibly and ML noise can masquerade as ground truth.",
+    d7: "This measures how far ML stability predictions disagree with DFT on the same structures. If they disagree a lot, training on both as if they were one quantity teaches the model a blurred target; the measured gap decides whether the data source must become a model input.",
+    d8: "Screening relaxes every candidate with one machine-learned potential and judges stability with its energies. Choosing the potential that best reproduces DFT hulls keeps screening consistent with the training labels; an arbitrary choice can accept unstable or reject stable candidates.",
+    // 2 · Cleaning and standardisation
+    c1: "Atoms closer than 0.5 Å are physically impossible and usually come from corrupted or badly converted entries. Training on them teaches the model that overlapping atoms are acceptable, which shows up directly as invalid generated crystals.",
+    c2: "The model and screening are built for bulk 3D crystals of the supported elements. 2D materials, molecules, noble gases and f-block elements behave differently, are rare in cathodes, and would waste capacity or break symmetry and screening steps.",
+    c3: "Entries far above the hull are almost never real, synthesisable materials, and values slightly below zero beyond tolerance usually point to data errors. Keeping them would teach the model unstable chemistry and distort the stability condition it is steered with.",
+    c4: "Very large cells are rare, slow to process, and outside the size range the model generates. Capping size keeps preprocessing tractable and the training data matched to what the model is asked to produce.",
+    c5: "The ML set contains non-intercalation cathodes, entries unstable when charged, and low-confidence predictions. Filtering keeps only the labels relevant and reliable enough for the task; otherwise the model learns from mechanisms and numbers it shouldn't imitate.",
+    c6: "The model describes crystals by their symmetry, so every structure must be symmetrised consistently and written in one canonical cell. Without this, the same crystal appears in many different forms, deduplication fails, and Wyckoff positions can't be assigned reliably.",
+    // 3 · Merge and deduplication
+    m1: "The same structure is often calculated several times. Duplicates over-weight some materials in training and can let a near-copy of a test structure appear in training.",
+    m2: "The two datasets overlap, and the same crystal may be written slightly differently in each. Matching by geometry, not by ID or formula, is the only way to find these overlaps; missing them double-counts materials and mixes their conflicting labels.",
+    m3: "When both sources describe one structure, the DFT value is the more reliable and must win. Keeping the ML values alongside lets the thesis quantify ML error instead of discarding that evidence.",
+    // 4 · Voltage mining and labels
+    v1: "This formula turns DFT energies into the voltage labels the model is conditioned on, and it is only valid for the same host with and without the ion, computed with the same settings. A formula error, a wrong pair or mixed settings would give every mined voltage a systematic error or turn it into noise.",
+    v4: "Pairs with very large volume change usually aren't true topotactic insertion and are unusable as cathodes. Capacity and volume change are both conditions and screening criteria, so they must be computed the same way for training labels and for generated candidates.",
+    v5: "Known cathodes with established DFT voltages are the best end-to-end test of mining: if they don't match, energies, references or pairing are wrong. Oxide voltages above 6 V or below 1 V are usually errors, so flagging them gives a short list to inspect before training.",
+    // 5 · Row weights
+    w1: "DFT labels are the most trustworthy, so they anchor training with full weight. Pairs that combine two databases carry extra inconsistency risk, so they count for less.",
+    w2: "ML predictions are useful volume but noisier. Scaling their weight by confidence and uncertainty lets the model learn from them without letting uncertain predictions pull it away from DFT-quality data.",
+    w3: "Weights only matter if the loss actually uses them. A weight that's computed but never applied silently turns the trust-weighting design into equal weighting.",
+    // 7 · Representation
+    r1: "The model generates only unique atoms and lets symmetry rebuild the rest. If the same crystal could be encoded with different representative atoms, the model would see one structure as several unrelated examples, which wastes capacity and confuses learning.",
+    r3: "Wyckoff labels are what keep atoms exactly on mirrors, axes and centres, count atoms, and block two atoms on one fixed point. Wrong projection, multiplicity or freedom values break symmetry and size control at their root.",
+    r4: "If rebuilding the full crystal from its encoding doesn't reproduce the original, the model is trained on structures that differ from the real ones. This test is the definitive proof that the representation is lossless.",
+    r5: "Describing the cell with independent lengths and angles allows impossible combinations. The k-vector always gives a valid cell; this check confirms the conversion is exact and that constraints keep each crystal system's shape.",
+    r6: "The model has a fixed number of site slots. Structures needing more can't be represented, so they must be dropped and counted rather than truncated, which would corrupt them.",
+    r7: "If training and generation allow different elements, the model either can't produce elements it learned or produces ones it never saw. One shared list keeps the two consistent.",
+    r8: "Conditions must be present only where they are known. Marking non-cathode rows as having no voltage, instead of a voltage of 0, prevents the model learning false links between structure and electrochemistry.",
+    // 8 · Model configuration
+    g1: "Network size sets capacity and compute cost. Too small underfits roughly a million crystals; this size matches SymmCD's tuned network. Checking the parameter count catches configuration mistakes such as a test-size model used for real training.",
+    g2: "The condition vector carries the request and noise level into every layer. Its size must match what FiLM layers and heads expect, and too small a size limits how finely the request can steer generation.",
+    g3: "The cutoff decides which atoms count as neighbours. 6 Å covers two to three coordination shells, enough to recognise polyhedra and frameworks; a different value changes what the network can see and its memory cost.",
+    g4: "Small cells need neighbours from several neighbouring cells. Too low a cap misses real neighbours; too high wastes memory on nearly flat noisy cells early in generation.",
+    g5: "Copies on special positions coincide and must be merged so each neighbour counts once. Too loose a tolerance merges genuinely different atoms; too tight leaves duplicates that over-weight some neighbours.",
+    g6: "These set how finely distances and directions are described. Too few blur bond-length differences that matter chemically; the values must also match what the trained network expects.",
+    g7: "The noise range defines the diffusion process: at the top it must be close to uniform so generation can start from random positions, and at the bottom fine enough for precise atom placement.",
+    g8: "The cell schedule controls how quickly the cell is destroyed and rebuilt. Training and generation must use the same schedule, or the model removes the wrong amount of noise at each step.",
+    g11: "The model has a fixed set of ion embeddings. An unexpected ion must fall back to a shared vector rather than crash generation or silently reuse another ion's meaning.",
+    g12: "Condition values are expanded over fixed ranges. Values outside a range, or a range mismatched with the data, flatten the encoding so the model can't distinguish, for example, 3.5 V from 4.5 V.",
+    g13: "Checkpointing trades extra compute for lower memory. It should stay off unless memory is short, so it doesn't slow normal runs, but it must be available for large batches.",
+    g14: "A small configuration lets the whole pipeline be tested on a CPU in minutes. Without it, wiring bugs are only discovered after expensive GPU runs start.",
+    // 9 · Diffusion processes
+    f1: "Fractional positions repeat around the cell, so noise must wrap rather than shrink toward a centre. If the forward process doesn't reach a uniform distribution, generation starting from random positions doesn't match what the model was trained on.",
+    f3: "Without normalisation, the target at high noise is tiny, so the model barely learns the early part of generation where the overall structure forms. Unit scale makes every noise level count equally.",
+    f4: "If noise moved atoms off their Wyckoff positions, symmetry would break during training and generation alike. Projecting noise and targets keeps every intermediate structure exactly symmetric.",
+    f5: "Generation starts the cell from standard Gaussian noise, so training must end there too. Resetting fixed components keeps the cell inside its crystal system at every step.",
+    f6: "The masking schedule must be identical in training and generation. If generation reveals labels at times training never showed, the model makes decisions in situations it never learned.",
+    f7: "Elements are chosen after Wyckoff positions during generation, so training must include states where the position is known and the element is still hidden. Otherwise the element choice can't use the site information.",
+    f8: "The space group and site count are chosen once at the start. Making sure they aren't also noised elsewhere avoids two conflicting decisions about the same crystal.",
+    // 10 · Denoising network
+    n1: "The network can only reason about neighbours it is given. Missing symmetry copies or periodic images means it sees an incomplete environment, so bond lengths and coordination are wrong. Comparing with an independent library is the strongest test.",
+    n2: "Many cathodes have short cell edges (LiCoO₂ has a = 2.82 Å). If only the nearest copy of each atom is used, neighbours one cell away are lost, and small cells look almost empty to the network.",
+    n3: "Without merging, an atom next to a high-symmetry site receives the same neighbour many times, so that neighbour dominates its messages. Neighbour counts must match the real crystal.",
+    n4: "Symmetry copies are created by applying each operation as rotation then translation. An error here creates atoms in the wrong places, which feeds the network a crystal that doesn't exist; this exact bug was found and fixed once already.",
+    n6: "Atoms move a little every step. A hard cutoff makes the output jump whenever a neighbour crosses 6 Å, which destabilises denoising; a smooth fade avoids those jumps.",
+    n7: "FiLM is how the request steers each layer. Starting from zero means training begins as if unconditioned, then learns the request's effect gradually, which keeps training stable.",
+    n8: "The cell's size depends strongly on how many atoms it must hold. Giving the cell head the site and atom counts lets it size the cell directly instead of guessing.",
+    n10: "Mixed precision speeds up training but some steps lose too much accuracy: the cell calculation produced invalid cells in reduced precision. Keeping those steps in full precision prevents NaN crashes on the first real batch.",
+    // 11 · Conditioning and guidance
+    k1: "Classifier-free guidance needs one model that knows both the conditioned and unconditioned answer. Dropping conditions during training provides the unconditioned case; per-field dropout also lets requests omit some fields.",
+    k2: "A missing condition must be distinguishable from a real value such as 0 V. A learned 'absent' vector gives the model an unambiguous signal.",
+    k3: "Guidance strength trades accuracy against diversity. Too weak ignores the request; too strong collapses variety and can produce unrealistic structures. It must be tuned on validation, never on test data.",
+    k4: "Strong guidance on the space group pushes most samples into a few dominant groups. A separate, gentler setting keeps symmetry diverse while the denoiser still follows the request.",
+    k5: "Generated cathodes should be stable and swell little. Fixing these hidden targets steers sampling there without asking the user for them.",
+    k6: "Both guidance passes look at the same crystal, so the neighbour graph is identical. Building it twice wastes a large share of generation time.",
+    // 12 · Training configuration
+    t1: "Each part of the crystal has its own loss term. Logging them separately shows when one part (for example elements) lags while another improves, which a single total loss hides.",
+    t2: "Pretraining teaches what valid, stable crystals look like from a large dataset. The settings must match the plan so results are reproducible, and the model must start from random weights as the project requires.",
+    t3: "Fine-tuning adapts the pretrained model to cathodes and the request. A lower learning rate and starting from averaged pretrained weights keep what pretraining learned while adding conditioning.",
+    t4: "The optimiser and schedule determine whether training converges smoothly. Warm-up avoids early instability; cosine decay settles the weights at the end.",
+    t5: "Clipping prevents one bad batch from blowing up the weights. The averaged weight copy gives smoother, better samples than the raw weights.",
+    t6: "These signals reveal problems early: accuracy that stalls, positions with more freedom learned worse, or graphs that suddenly grow. Without them, failures are found only after a long run.",
+    t7: "Checkpoints protect long runs from interruption. Storing model settings inside them guarantees the right architecture is rebuilt when loading, avoiding mismatches with a changed configuration file.",
+    t8: "A quick check of generated samples shows whether the model produces valid crystals at all before running the full, slow evaluation.",
+    // 13 · Generation
+    q1: "The number of steps and the sampler set quality and speed. The corrector refines positions at each step; the cell uses deterministic steps for stability. These must match what was validated.",
+    q2: "Strict screening removes most candidates, so many samples are needed for enough to survive. Batching controls GPU memory.",
+    q3: "Generated crystals must stay within the size range the model was trained on. Bigger crystals are unreliable and very slow to screen.",
+    q4: "Two atoms on the same fixed point would sit exactly on top of each other. Blocking this during generation avoids producing impossible structures.",
+    q5: "A cathode for a given ion must contain that ion. Guaranteeing it avoids wasting most samples on structures that fail screening immediately.",
+    q6: "Forcing a space group lets users target a known structure type, and is a useful control when diversity collapses or for ablation studies.",
+    q7: "When samples can't be turned into full crystals, the reason shows what to fix: too large, empty, or a degenerate cell. Without reasons these failures are invisible.",
+    // 14 · Screening and ranking
+    x1: "Cheap checks remove broken or absurd structures before expensive relaxation. They catch flat or needle-shaped cells, overlapping atoms, impossible charges and a missing ion.",
+    x2: "Duplicates waste relaxation time, and structures already in the datasets aren't new discoveries. The goal is novel cathodes.",
+    x3: "Relaxation finds each candidate's real low-energy geometry. Using one potential, chosen for agreement with DFT, keeps results comparable and consistent with the training labels.",
+    x4: "Stability against decomposition decides whether a material can exist. 0.03 eV/atom above the hull is a common threshold for likely synthesisable materials.",
+    x5: "A cathode must also survive losing its ions during charging. Several ion arrangements are tried because the lowest-energy one isn't known in advance.",
+    x6: "A stable material is only a useful cathode if it delivers the requested capacity, doesn't swell much, and lets ions move. These checks turn stable crystals into usable candidates.",
+    x7: "Ranking by voltage match, then stability, returns the candidates closest to the request. A tested ranking guarantees the top 5 really are the best ones.",
+    x8: "Formation energy measures stability relative to the elements, not against competing compounds. Only energy above the hull tells whether a material would decompose, so using formation energy would accept unstable candidates.",
+    // 15 · Evaluation
+    e1: "Testing on chemical systems the model has seen measures memorisation. Held-out systems measure real ability to design new materials.",
+    e2: "If the pretrained model can't generate valid, stable crystals, fine-tuning results are meaningless. The gate stops the project building on a weak foundation.",
+    e3: "Screening and ranking alone can find decent candidates. Comparing against the same model without the request, with identical screening, shows how much conditioning itself adds.",
+    e4: "Average voltage error only counts requests that got an answer, so a model could look better by answering fewer requests. Counting usable candidates per 1,000 generated measures the generator fairly.",
+    e5: "Overall averages hide where the model fails. Per-ion and per-voltage results show strengths and weaknesses; Li is the main target, so it is reported first.",
+    // 16 · Engineering and reproducibility
+    p1: "One command makes the full pipeline easy to rerun and hard to get wrong, which is essential for reproducing results for a thesis or for examiners.",
+    p2: "Data preparation and training take hours to days. Skipping finished stages saves time; rerunning when settings change avoids silently using outdated outputs.",
+    p3: "Numbers buried in code are easy to miss and impossible to sweep. Keeping every setting in configuration makes experiments transparent, comparable and reproducible.",
+    p4: "A fast test on synthetic data proves all stages connect correctly without downloads or GPUs, so wiring errors are caught in minutes instead of after a failed real run.",
+    p5: "Unit tests lock in the correctness of formulas, filters and geometry. They catch regressions when code changes, which matters because several subtle bugs were found by tests in this project.",
+    p6: "Without fixed seeds, results vary run to run and differences between experiments can't be trusted. Reproducibility is expected for any published result.",
+    p7: "Logs of what each stage kept, removed and how long it took make the pipeline auditable and provide the numbers the thesis must report.",
+    p8: "Datasets and checkpoints are gigabytes. Committing them bloats the repository and can breach dataset licences.",
+    // 17 · Compute and environment
+    h1: "Symmetry analysis and structure matching on millions of entries are CPU- and memory-heavy. Too small a machine makes data preparation take days or run out of memory.",
+    h2: "An 80-million-parameter model with large neighbour graphs needs a large GPU. Knowing the requirement in advance avoids out-of-memory failures, or tells you to shrink the model for a smaller GPU.",
+    h3: "Version mismatches in core crystallography and deep-learning libraries cause subtle numerical differences or outright failures. Pinning the environment keeps results reproducible."
+  };
+
+  // state[id] = { checked: bool, by: userId|null, at: ISO string|null, note: string }
+  var KEY = "cathode-readiness-checklist-v1";
+  var state = {};
+  var mode = "loading";          // "shared" | "local" | "loading"
+  var canWrite = true;
+  var db = null, user = null, myId = null;
+  var statusEl = document.getElementById("ck-status");
+
+  function setStatus(text, warn) {
+    statusEl.textContent = text;
+    statusEl.classList.toggle("warn", !!warn);
+  }
+  function loadLocal() {
+    try {
+      var raw = JSON.parse(localStorage.getItem(KEY) || "{}") || {};
+      var out = {};
+      Object.keys(raw).forEach(function (k) {
+        out[k] = typeof raw[k] === "object" ? raw[k] : { checked: !!raw[k], by: null, at: null, note: "" };
+      });
+      return out;
+    } catch (e) { return {}; }
+  }
+  function saveLocal() { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { /* storage unavailable */ } }
+
+  var root = document.getElementById("ck-root");
+  var total = 0;
+  GROUPS.forEach(function (g) { total += g.items.length; });
+
+  function el(tag, cls, text) {
+    var n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text != null) n.textContent = text;
+    return n;
+  }
+
+  var rows = {};
+  var allIds = {};
+  GROUPS.forEach(function (g) { g.items.forEach(function (it) { allIds[it[0]] = true; }); });
+
+  function blank() { return { checked: false, by: null, at: null, note: "" }; }
+  function get(id) { return state[id] || blank(); }
+
+  GROUPS.forEach(function (g, gi) {
+    var det = el("details", "ck-group");
+    det.id = "ck-" + g.id;
+    if (gi === 0) det.open = true;
+    var sum = el("summary");
+    sum.appendChild(el("b", null, g.title));
+    var gc = el("span", "ck-gcount");
+    gc.id = "ck-gc-" + g.id;
+    sum.appendChild(gc);
+    det.appendChild(sum);
+    var tw = el("div", "tw");
+    var tb = el("table");
+    var thead = el("thead");
+    var hr = el("tr");
+    ["", "Check", "Expected", "How to verify", "Note"].forEach(function (h) { hr.appendChild(el("th", null, h)); });
+    thead.appendChild(hr);
+    tb.appendChild(thead);
+    var tbody = el("tbody");
+    g.items.forEach(function (it) {
+      var id = it[0];
+      var tr = el("tr", "ck-row");
+      tr.dataset.id = id;
+      var td0 = el("td", "ck-item");
+      var cb = document.createElement("input");
+      cb.type = "checkbox";
+      cb.id = "ck-cb-" + id;
+      cb.setAttribute("aria-label", it[1]);
+      cb.addEventListener("change", function () {
+        writeItem(id, cb.checked
+          ? { checked: true, by: myId, at: new Date().toISOString() }
+          : { checked: false, by: null, at: null });
+      });
+      td0.appendChild(cb);
+      tr.appendChild(td0);
+      var td1 = el("td");
+      var lab = el("label", "ck-what", it[1]);
+      lab.htmlFor = cb.id;
+      td1.appendChild(lab);
+      var meta = el("span", "ck-meta");
+      td1.appendChild(meta);
+      tr.appendChild(td1);
+      tr.appendChild(el("td", "ck-exp", it[2]));
+      tr.appendChild(el("td", null, it[3]));
+      var td4 = el("td");
+      var note = document.createElement("input");
+      note.type = "text";
+      note.className = "ck-note";
+      note.id = "ck-note-" + id;
+      note.maxLength = 500;
+      note.placeholder = "e.g. verified in commit …";
+      note.setAttribute("aria-label", "Note for " + it[1]);
+      note.addEventListener("change", function () {
+        var v = note.value.trim().slice(0, 500);
+        if (v !== get(id).note) writeItem(id, { note: v });
+      });
+      td4.appendChild(note);
+      tr.appendChild(td4);
+      tbody.appendChild(tr);
+      var wr = el("tr", "ck-why");
+      wr.appendChild(el("td"));
+      var wtd = el("td");
+      wtd.colSpan = 4;
+      wtd.appendChild(el("span", "ck-why-label", "Why it's needed"));
+      wtd.appendChild(el("span", "ck-why-text", WHY[id] || ""));
+      wr.appendChild(wtd);
+      tbody.appendChild(wr);
+      rows[id] = { tr: tr, why: wr, cb: cb, meta: meta, note: note };
+    });
+    tb.appendChild(tbody);
+    tw.appendChild(tb);
+    det.appendChild(tw);
+    root.appendChild(det);
+  });
+
+  var queues = {};
+  function writeItem(id, patch) {
+    if (!canWrite) { refresh(); return; }
+    var next = Object.assign(blank(), get(id), patch);
+    state[id] = next;
+    refresh();
+    if (mode !== "shared") { saveLocal(); return; }
+    var body = { checked: next.checked, by: next.by, at: next.at, note: next.note };
+    queues[id] = (queues[id] || Promise.resolve()).then(function () {
+      return db.doc("checklist/" + id).set(body);
+    }).catch(onWriteError);
+  }
+
+  function onWriteError(err) {
+    var code = err && err.code;
+    if (code === "invalid_argument") {
+      canWrite = false;
+      applyWritable();
+      setStatus("You can see the ticks but not change them. Ask the owner for Contributor or Editor access.", true);
+    } else if (code === "quota_exceeded") {
+      setStatus("The shared store is full, so that change wasn't saved.", true);
+    } else {
+      setStatus("That change couldn't be saved. Check your connection and try again.", true);
+    }
+  }
+
+  function applyWritable() {
+    Object.keys(rows).forEach(function (id) {
+      rows[id].cb.disabled = !canWrite;
+      rows[id].note.disabled = !canWrite;
+    });
+    document.getElementById("ck-reset").disabled = !canWrite;
+  }
+
+  function fmtDate(iso) {
+    var d = new Date(iso);
+    return isNaN(d) ? "" : d.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+  }
+
+  var paintToken = 0;
+  function paintMeta() {
+    var token = ++paintToken;
+    var ids = [];
+    Object.keys(rows).forEach(function (id) {
+      var st = get(id);
+      if (st.checked && st.by && ids.indexOf(st.by) < 0) ids.push(st.by);
+    });
+    var apply = function (profiles) {
+      if (token !== paintToken) return;
+      Object.keys(rows).forEach(function (id) {
+        var st = get(id), parts = [];
+        if (st.checked) {
+          var p = st.by ? profiles[st.by] : null;
+          var who = p ? (p.isMe ? "you" : (p.name || "")) : "";
+          parts.push(who ? "Checked by " + who : "Checked");
+          if (st.at) parts.push(fmtDate(st.at));
+        }
+        rows[id].meta.textContent = parts.join(" · ");
+      });
+    };
+    if (user && ids.length) {
+      user.profiles(ids).then(apply, function () { apply({}); });
+    } else {
+      apply({});
+    }
+  }
+
+  function refresh() {
+    var done = 0;
+    GROUPS.forEach(function (g) {
+      var d = 0;
+      g.items.forEach(function (it) {
+        var r = rows[it[0]], st = get(it[0]);
+        if (st.checked) d++;
+        r.cb.checked = st.checked;
+        r.tr.classList.toggle("checked", st.checked);
+        r.why.classList.toggle("checked", st.checked);
+        if (document.activeElement !== r.note && r.note.value !== st.note) r.note.value = st.note;
+      });
+      done += d;
+      var gc = document.getElementById("ck-gc-" + g.id);
+      gc.textContent = d + " / " + g.items.length;
+      gc.classList.toggle("done", d === g.items.length);
+    });
+    document.getElementById("ck-count").textContent = done + " of " + total + " checked";
+    document.getElementById("ck-fill").style.width = (total ? (100 * done / total) : 0) + "%";
+    paintMeta();
+  }
+
+  document.getElementById("ck-open-all").addEventListener("click", function () {
+    root.querySelectorAll("details").forEach(function (d) { d.open = true; });
+  });
+  document.getElementById("ck-close-all").addEventListener("click", function () {
+    root.querySelectorAll("details").forEach(function (d) { d.open = false; });
+  });
+
+  var resetBtn = document.getElementById("ck-reset");
+  var armed = null;
+  function disarm() {
+    armed = null;
+    resetBtn.textContent = "Clear all ticks";
+    resetBtn.classList.remove("danger");
+  }
+  resetBtn.textContent = "Clear all ticks";
+  resetBtn.addEventListener("click", function () {
+    if (!canWrite) return;
+    if (!armed) {
+      resetBtn.textContent = mode === "shared" ? "Click again to clear for everyone" : "Click again to clear";
+      resetBtn.classList.add("danger");
+      armed = setTimeout(disarm, 4000);
+      return;
+    }
+    clearTimeout(armed);
+    disarm();
+    var ids = Object.keys(state).filter(function (id) { var st = state[id]; return st && (st.checked || st.note); });
+    state = {};
+    refresh();
+    if (mode !== "shared") { saveLocal(); return; }
+    ids.reduce(function (p, id) {
+      return p.then(function () { return db.doc("checklist/" + id).delete(); });
+    }, Promise.resolve()).catch(onWriteError);
+  });
+
+  // first paint from this browser, then switch to the shared store when it answers
+  state = loadLocal();
+  refresh();
+
+  function useLocal(msg) {
+    mode = "local";
+    state = loadLocal();
+    refresh();
+    setStatus(msg, true);
+  }
+
+  (async function connect() {
+    if (!window.claude || typeof window.claude.use !== "function") {
+      useLocal("Shared ticks aren't available here, so ticks are saved in this browser only.");
+      return;
+    }
+    db = await window.claude.use("db");
+    if (!db) {
+      useLocal("Shared ticks aren't available in this view (for example when signed out), so ticks are saved in this browser only.");
+      return;
+    }
+    user = await window.claude.use("user");
+    myId = user ? await user.id() : null;
+    var can = user ? await user.can("data.write") : null;
+    canWrite = can !== false;
+    applyWritable();
+
+    var settled = false;
+    var timer = setTimeout(function () {
+      if (!settled) setStatus("The shared ticks can't be reached yet; what's shown may be out of date.", true);
+    }, 10000);
+
+    db.collection("checklist").onSnapshot(function (snap) {
+      mode = "shared";
+      var next = {};
+      snap.docs.forEach(function (d) {
+        if (!allIds[d.id] || !d.exists) return;
+        var b = d.data() || {};
+        next[d.id] = {
+          checked: !!b.checked,
+          by: typeof b.by === "string" ? b.by : null,
+          at: typeof b.at === "string" ? b.at : null,
+          note: typeof b.note === "string" ? b.note.slice(0, 500) : ""
+        };
+      });
+      state = next;
+      refresh();
+      if (!snap.metadata.fromCache) {
+        settled = true;
+        clearTimeout(timer);
+      }
+      setStatus(canWrite
+        ? "Shared: ticks and notes are saved for everyone who can open this page."
+        : "Shared, read-only for you: ask the owner for Contributor or Editor access to tick items.", !canWrite);
+    }, function () {
+      settled = true;
+      clearTimeout(timer);
+      useLocal("The shared ticks stopped responding, so ticks are saved in this browser only until you reload.");
+    });
+  })();
+})();
+</script>

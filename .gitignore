@@ -1,9 +1,10 @@
-# data / artifacts (never commit)
-data/
-ckpt/
-outputs/
-runs/
-.stage_cache/
+# data / artifacts (never commit). Anchored to the repo root with a leading "/":
+# a bare "data/" would also ignore the source package src/data/ and configs/data/.
+/data/
+/ckpt/
+/outputs/
+/runs/
+/.stage_cache/
 *.parquet
 *.pt
 *.pkl

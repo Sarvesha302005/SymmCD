@@ -53,6 +53,9 @@ infer:
   screen:
     # an untrained 2-step model yields junk; loosen tier 1 so relax/hull/delith code paths still execute
     min_dist: 0.0
+    # kept on with very loose bounds: only physically impossible cells (e.g. 48 atoms in 1 Å^3) are
+    # rejected, because relaxing those never finishes (the neighbour search explodes)
+    lattice: {check: true, min_vol_per_atom: 1.0, max_vol_per_atom: 10000.0, min_height: 0.5, max_aspect: 1000.0}
     check_charge_balance: false
     require_ion: false
     max_relax: 3

@@ -7,6 +7,7 @@ import numpy as np
 import torch
 from torch.utils.data import Dataset
 
+from src.model.symmcd.geometry import params_to_k
 from src.model.symmcd.vocab import SPECIES_NULL, WY_NULL, IonVocab, z_to_tok
 
 # condition slots (order matters; shared by dataset, encoder and sampler)
@@ -14,17 +15,18 @@ COND_FIELDS = ["ion", "voltage", "capacity", "e_hull", "delta_vol", "source"]
 SOURCE_INDEX = {"lemat_dft": 0, "egnome_ml": 1}
 
 
-def natural_lattice(params: np.ndarray) -> np.ndarray:
-    """[a,b,c,alpha,beta,gamma] -> [ln a, ln b, ln c, alpha, beta, gamma]."""
-    p = np.asarray(params, dtype=np.float64)
-    return np.concatenate([np.log(p[:3]), p[3:]]).astype(np.float32)
+def lattice_k(rec: dict) -> np.ndarray:
+    """k-vector of a featurized record (cached on the record; see geometry.py)."""
+    if "lat_k" not in rec:
+        rec["lat_k"] = params_to_k(rec["params"]).astype(np.float32)
+    return rec["lat_k"]
 
 
 def lattice_stats(records: list[dict]) -> tuple[np.ndarray, np.ndarray]:
-    nat = np.stack([natural_lattice(r["params"]) for r in records])
-    mean = nat.mean(0)
-    std = nat.std(0)
-    std = np.where(std < 1e-3, 1.0, std)  # e.g. all-cubic subsets: angles constant
+    ks = np.stack([lattice_k(r) for r in records])
+    mean = ks.mean(0)
+    std = ks.std(0)
+    std = np.where(std < 1e-3, 1.0, std)  # components fixed by symmetry in every row (e.g. all-cubic subsets)
     return mean.astype(np.float32), std.astype(np.float32)
 
 
@@ -68,14 +70,15 @@ class CrystalDataset(Dataset):
         K = self.K
         species = np.full(K, SPECIES_NULL, dtype=np.int64)
         wy = np.full(K, WY_NULL, dtype=np.int64)
-        frac = self.rng.random((K, 3)).astype(np.float32)  # padding coords are noise (masked in loss)
+        frac = np.zeros((K, 3), dtype=np.float32)          # padding slots stay NULL: never in the graph or loss
         species[:n] = [z_to_tok(z) for z in r["species"]]
         wy[:n] = r["wyckoff"]
         frac[:n] = r["frac"]
         vals, pres = condition_vector(r, self.ion_vocab, self.use_cathode_conds, self.use_source_token)
         return {
             "species": torch.from_numpy(species), "wyckoff": torch.from_numpy(wy), "frac": torch.from_numpy(frac),
-            "sg": torch.tensor(int(r["sg"])), "lattice": torch.from_numpy(natural_lattice(r["params"])),
+            "sg": torch.tensor(int(r["sg"])), "lattice": torch.from_numpy(lattice_k(r)),
+            "n_sites": torch.tensor(n),
             "weight": torch.tensor(float(r.get("weight") or 1.0), dtype=torch.float32),
             "cond_values": torch.from_numpy(vals), "cond_present": torch.from_numpy(pres),
         }

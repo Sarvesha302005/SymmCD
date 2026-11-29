@@ -22,9 +22,35 @@ from src.utils.logging import get_logger
 log = get_logger("screen")
 
 
-def tier1(s, ion: str | None, scfg) -> tuple[bool, str]:
+def lattice_check(s, lcfg) -> tuple[bool, str]:
+    """Reject cells that are possible but absurd: wrong density, nearly flat, or needle-like."""
     if s is None:
         return False, "undecodable"
+    # density first: the volume does not depend on the basis, and Niggli reduction of a degenerate
+    # cell (e.g. 48 atoms in 1 Å^3) can exhaust memory inside pymatgen's lattice search
+    vpa = abs(s.lattice.volume) / len(s)
+    if not lcfg.min_vol_per_atom <= vpa <= lcfg.max_vol_per_atom:
+        return False, "lattice_density"
+    try:
+        red = s.lattice.get_niggli_reduced_lattice()
+    except (MemoryError, ValueError, ArithmeticError, np.linalg.LinAlgError):
+        return False, "lattice_degenerate"
+    L = red.matrix
+    heights = [red.volume / np.linalg.norm(np.cross(L[(i + 1) % 3], L[(i + 2) % 3])) for i in range(3)]
+    if min(heights) < lcfg.min_height:
+        return False, "lattice_flat"
+    if max(red.abc) / min(heights) > lcfg.max_aspect:
+        return False, "lattice_aspect"
+    return True, "ok"
+
+
+def tier1(s, ion: str | None, scfg, decode_reason: str | None = None) -> tuple[bool, str]:
+    if s is None:
+        return False, f"undecodable:{decode_reason}" if decode_reason else "undecodable"
+    if scfg.lattice.check:
+        ok, why = lattice_check(s, scfg.lattice)
+        if not ok:
+            return False, why
     if min_interatomic_distance(s) < scfg.min_dist:
         return False, "sites_too_close"
     if scfg.check_charge_balance and not is_charge_balanced(s.composition, scfg.use_smact):
@@ -105,11 +131,12 @@ class Screener:
         return h
 
     # ------------------------------------------------------------------ main entry
-    def screen(self, structures: list, ion: str, request: dict, run_mlip: bool = True) -> list[dict]:
+    def screen(self, structures: list, ion: str, request: dict, run_mlip: bool = True,
+               decode_reasons: list[str] | None = None) -> list[dict]:
         z = int(self.ions.get(ion, 1))
         recs = []
         for i, s in enumerate(structures):
-            ok, why = tier1(s, ion, self.scfg)
+            ok, why = tier1(s, ion, self.scfg, decode_reasons[i] if decode_reasons else None)
             recs.append({"idx": i, "structure": s, "formula": s.composition.reduced_formula if s is not None else None,
                          "nsites": len(s) if s is not None else 0, "valid": ok, "tier1_reason": why,
                          "unique": False, "novel": False, "stable": False, "charged_stable": False, "usable": False,

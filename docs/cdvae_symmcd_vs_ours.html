@@ -1,0 +1,668 @@
+<title>Cathode Generator vs Baselines</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap">
+<style>
+/* Layout: one reading column (~74ch) with wide tables allowed to scroll; three model hues used only as identity chips and table column tints. */
+:root {
+  --bg: #f6f8f8;
+  --surface: #ffffff;
+  --fg: #17211f;
+  --muted: #52615e;
+  --line: #d5dedc;
+  --accent: #0f766e;
+  --cdvae: #9a3412;
+  --symmcd: #4338ca;
+  --ours: #0f766e;
+  --cdvae-tint: #fbefe7;
+  --symmcd-tint: #eef0fc;
+  --ours-tint: #e6f4f2;
+  --good: #166534;
+  --good-bg: #e4f3e8;
+  --warn: #92400e;
+  --warn-bg: #fbf0dc;
+  --code-bg: #eef2f1;
+  --font-display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
+  --font-body: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0f1514; --surface: #161e1d; --fg: #e4ecea; --muted: #9aaba7; --line: #2a3634;
+    --accent: #4fd1c1; --cdvae: #fb923c; --symmcd: #a5b4fc; --ours: #4fd1c1;
+    --cdvae-tint: #2a1c14; --symmcd-tint: #1d1f36; --ours-tint: #132b28;
+    --good: #86efac; --good-bg: #15301f; --warn: #fcd34d; --warn-bg: #33260f; --code-bg: #1c2625;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0f1514; --surface: #161e1d; --fg: #e4ecea; --muted: #9aaba7; --line: #2a3634;
+  --accent: #4fd1c1; --cdvae: #fb923c; --symmcd: #a5b4fc; --ours: #4fd1c1;
+  --cdvae-tint: #2a1c14; --symmcd-tint: #1d1f36; --ours-tint: #132b28;
+  --good: #86efac; --good-bg: #15301f; --warn: #fcd34d; --warn-bg: #33260f; --code-bg: #1c2625;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+body {
+  background: var(--bg); color: var(--fg);
+  font: 400 15px/1.6 var(--font-body);
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 0 4rem;
+}
+main { max-width: 74rem; margin: 0 auto; display: grid; gap: 3rem; }
+.prose { max-width: 70ch; }
+h1, h2, h3 { font-family: var(--font-display); text-wrap: balance; line-height: 1.2; margin: 0; }
+h1 { font-size: clamp(1.9rem, 4vw, 2.6rem); font-weight: 700; letter-spacing: -0.01em; }
+h2 { font-size: 1.55rem; font-weight: 600; }
+h3 { font-size: 1.1rem; font-weight: 600; }
+p { margin: 0; }
+a { color: var(--accent); }
+a:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 3px; }
+code, .mono { font-family: var(--font-mono); font-size: 0.88em; }
+:not(pre) > code { background: var(--code-bg); padding: 0.1em 0.35em; border-radius: 4px; }
+
+header.top { padding-block: 2.5rem 0; display: grid; gap: 1rem; }
+.eyebrow { font: 500 0.75rem/1 var(--font-mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.lede { color: var(--muted); max-width: 70ch; }
+.legend { display: flex; flex-wrap: wrap; gap: 0.5rem 1.25rem; align-items: center; font-size: 0.9rem; }
+.chip { display: inline-flex; align-items: center; gap: 0.45rem; font-weight: 600; }
+.chip::before { content: ""; width: 0.7rem; height: 0.7rem; border-radius: 2px; background: currentColor; }
+.c-cdvae { color: var(--cdvae); } .c-symmcd { color: var(--symmcd); } .c-ours { color: var(--ours); }
+nav.toc { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+nav.toc a { text-decoration: none; font-size: 0.88rem; padding: 0.35rem 0.75rem; border: 1px solid var(--line); border-radius: 999px; color: var(--fg); background: var(--surface); }
+nav.toc a:hover { border-color: var(--accent); }
+
+section.part { display: grid; gap: 1.5rem; }
+.part-head { display: grid; gap: 0.5rem; padding-bottom: 0.75rem; border-bottom: 2px solid var(--line); }
+.block { display: grid; gap: 0.75rem; min-width: 0; }
+.note { color: var(--muted); font-size: 0.92rem; max-width: 70ch; }
+.note strong { color: var(--fg); }
+
+.tw { overflow-x: auto; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+table { border-collapse: collapse; width: 100%; min-width: 40rem; font-size: 0.9rem; }
+th, td { text-align: left; vertical-align: top; padding: 0.6rem 0.8rem; border-bottom: 1px solid var(--line); }
+tr:last-child td { border-bottom: 0; }
+thead th { font: 600 0.78rem/1.3 var(--font-body); letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); background: var(--bg); }
+tbody th { font-weight: 600; width: 16%; color: var(--fg); }
+td.cdvae, th.cdvae { background: var(--cdvae-tint); }
+td.symmcd, th.symmcd { background: var(--symmcd-tint); }
+td.ours, th.ours { background: var(--ours-tint); }
+thead th.cdvae { color: var(--cdvae); } thead th.symmcd { color: var(--symmcd); } thead th.ours { color: var(--ours); }
+td.trade { background: var(--surface); font-size: 0.86rem; min-width: 15rem; }
+th.trade { color: var(--fg); }
+table.has-trade { min-width: 52rem; }
+table.arch { min-width: 64rem; }
+.flow-pair { display: grid; gap: 1.25rem; grid-template-columns: repeat(auto-fit, minmax(20rem, 1fr)); }
+.flow-col { display: grid; gap: 0.6rem; align-content: start; min-width: 0; }
+.flow-head { font: 700 1rem/1.2 var(--font-display); }
+.flow { list-style: none; margin: 0; padding: 0; display: grid; gap: 0; }
+.step { position: relative; display: grid; gap: 0.2rem; padding: 0.65rem 0.85rem; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); font-size: 0.88rem; }
+.step + .step { margin-top: 1.4rem; }
+.step + .step::before { content: "↓"; position: absolute; top: -1.35rem; left: 1.1rem; color: var(--muted); font-size: 1rem; line-height: 1.3rem; }
+.step .ph { font: 500 0.7rem/1 var(--font-mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+.step b { font-family: var(--font-display); font-weight: 600; font-size: 0.95rem; }
+.step.diff { border-color: var(--ours); box-shadow: inset 3px 0 0 var(--ours); }
+.flow-col:first-child .step.diff { border-color: var(--symmcd); box-shadow: inset 3px 0 0 var(--symmcd); }
+.step.loop { background: var(--code-bg); }
+.explain-grid { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(22rem, 1fr)); }
+.explain { border: 1px solid var(--line); border-radius: 8px; padding: 1rem 1.1rem; background: var(--surface); display: grid; gap: 0.6rem; align-content: start; min-width: 0; }
+.explain h4 { margin: 0; font: 600 1rem/1.3 var(--font-display); }
+.explain p { font-size: 0.92rem; }
+.explain p .pro, .explain p .con, .explain p .same { width: auto; margin-right: 0.3rem; }
+table.arch tbody th { width: 11%; }
+.pro, .con, .same { display: inline-block; width: 1.1em; font-weight: 700; font-family: var(--font-mono); }
+.pro { color: var(--good); } .con { color: var(--warn); } .same { color: var(--muted); }
+td.num { font-variant-numeric: tabular-nums; }
+
+pre { margin: 0; overflow-x: auto; background: var(--code-bg); border-radius: 8px; padding: 0.9rem 1rem; font: 400 0.84rem/1.55 var(--font-mono); }
+.eqs { display: grid; gap: 0.75rem; grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr)); }
+.eq { display: grid; gap: 0.35rem; min-width: 0; }
+.eq .label { font-weight: 600; font-size: 0.85rem; }
+
+.verdicts { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(20rem, 1fr)); }
+.verdict { border: 1px solid var(--line); border-radius: 8px; padding: 1rem 1.1rem; background: var(--surface); display: grid; gap: 0.6rem; align-content: start; min-width: 0; }
+.verdict ol { margin: 0; padding-left: 1.2rem; display: grid; gap: 0.45rem; }
+.pill { justify-self: start; font: 600 0.72rem/1 var(--font-mono); letter-spacing: 0.06em; text-transform: uppercase; padding: 0.35rem 0.55rem; border-radius: 4px; }
+.pill.good { color: var(--good); background: var(--good-bg); }
+.pill.warn { color: var(--warn); background: var(--warn-bg); }
+
+ul.plain { margin: 0; padding-left: 1.2rem; display: grid; gap: 0.4rem; max-width: 70ch; }
+footer { color: var(--muted); font-size: 0.85rem; border-top: 1px solid var(--line); padding-top: 1rem; max-width: 70ch; }
+@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
+html { scroll-behavior: smooth; }
+</style>
+
+<main>
+  <header class="top">
+    <span class="eyebrow">Design comparison · diffusion modelling</span>
+    <h1>Cathode Generator vs Baselines</h1>
+    <p class="lede">How our ion- and voltage-conditioned crystal diffusion model differs from CDVAE and SymmCD in its generative framework, noise processes, networks, losses, sampling, conditioning and training. Each row was checked against the code: CDVAE <code>pl_modules/model.py</code> and <code>conf/</code>; SymmCD <code>discrete_diffusion_w_site_symm.py</code> and <code>conf/</code> (the configuration its README trains); ours in <code>src/model/</code> and <code>configs/</code>.</p>
+    <div class="legend" aria-label="Model colours">
+      <span class="chip c-cdvae">CDVAE (Xie et al., 2022)</span>
+      <span class="chip c-symmcd">SymmCD (Levy et al., 2025)</span>
+      <span class="chip c-ours">Ours</span>
+    </div>
+    <nav class="toc" aria-label="Sections">
+      <a href="#architecture">Architecture at a glance</a>
+      <a href="#diffusion-flow">Diffusion: SymmCD vs ours</a>
+      <a href="#cdvae">A · CDVAE vs ours</a>
+      <a href="#symmcd">B · SymmCD vs ours</a>
+      <a href="#summary">C · Summary and ablations</a>
+    </nav>
+    <p class="note">In Parts A and B, the last column weighs our choice: <span class="pro">+</span> advantage, <span class="con">−</span> disadvantage, <span class="same">=</span> same as the baseline.</p>
+    <p class="note"><strong>Status:</strong> our model has only passed a 2-step smoke test. Everything here compares designs, not measured results. Our numbers are for the full-compute configuration: 8 × 1024 network, complete periodic neighbour graph.</p>
+  </header>
+
+  <!-- ============================ ARCHITECTURE ============================ -->
+  <section class="part" id="architecture">
+    <div class="part-head">
+      <span class="eyebrow">Overview</span>
+      <h2>Architecture at a glance</h2>
+      <p class="note">The network architecture only: what each model is built from and how information flows through it. Every advantage and disadvantage is explained in more detail <a href="#architecture-explained">below the table</a>. Training and sampling are compared in Parts A and B.</p>
+    </div>
+
+    <div class="block">
+      <div class="tw"><table class="arch">
+        <thead><tr><th>Component</th><th class="cdvae">CDVAE</th><th class="symmcd">SymmCD</th><th class="ours">Ours</th><th class="trade">Ours: advantage / disadvantage</th></tr></thead>
+        <tbody>
+          <tr><th>Overall structure</th><td class="cdvae">Encoder → latent z → MLP heads (atom count, lattice, composition) + score-based decoder</td><td class="symmcd">One denoiser; space group and site count supplied from outside</td><td class="ours">Two classifier heads (space group, site count) → one denoiser; conditions injected into every layer</td><td class="trade"><span class="pro">+</span> one network decides everything, steered by the request<br><span class="con">−</span> space group and site count are chosen once at the start and can't be revised later</td></tr>
+          <tr><th>What a crystal is</th><td class="cdvae">Full P1 cell (every atom)</td><td class="symmcd">Asymmetric unit + space group + site-symmetry labels</td><td class="ours">Asymmetric unit + space group + Wyckoff tokens</td><td class="trade"><span class="pro">+</span> few atoms; symmetry exact by construction<br><span class="con">−</span> depends on spglib standardisation</td></tr>
+          <tr><th>Site label</th><td class="cdvae">none</td><td class="symmcd">Site-symmetry point group per axis, <strong>shared across all 230 groups</strong></td><td class="ours">Wyckoff token per (group, position), carrying projection, multiplicity and free-coordinate count</td><td class="trade"><span class="pro">+</span> exact placement, atom counting, fixed-point rule<br><span class="con">−</span> no sharing between groups, so rare tokens are sparse (G4)</td></tr>
+          <tr><th>Lattice</th><td class="cdvae">6 numbers (lengths, angles) from an MLP on z</td><td class="symmcd">k-vector, L = expm(Σ kᵢBᵢ)</td><td class="ours">Same k-vector; site and atom counts given to the lattice head</td><td class="trade"><span class="pro">+</span> always a valid cell; the head knows how many atoms it must hold<br><span class="same">=</span> same representation as SymmCD</td></tr>
+          <tr><th>Backbone</th><td class="cdvae">GemNet-T (hidden 128), atom triplets</td><td class="symmcd">CSPNet, 8 × 1024 (~57M)</td><td class="ours">Message passing, 8 × 1024 (~80M)</td><td class="trade"><span class="pro">+</span> large capacity; cheaper per edge than GemNet<br><span class="con">−</span> ~40% more parameters than SymmCD</td></tr>
+          <tr><th>Symmetry of the network</th><td class="cdvae">Equivariant (outputs Cartesian vectors)</td><td class="symmcd">Invariant (fractional outputs)</td><td class="ours">Invariant (fractional outputs)</td><td class="trade"><span class="pro">+</span> no equivariant layers needed<br><span class="con">−</span> tied to the standard setting's coordinate frame (G5)</td></tr>
+          <tr><th>Graph</th><td class="cdvae">Radius 7 Å, <strong>capped at 20 neighbours</strong></td><td class="symmcd"><strong>Fully connected among asymmetric-unit sites only</strong>; no symmetry or periodic copies</td><td class="ours">Radius 6 Å over <strong>every symmetry copy and lattice translation</strong>, duplicates removed; matches pymatgen exactly</td><td class="trade"><span class="pro">+</span> sees every real neighbour<br><span class="con">−</span> ~10× more edges than SymmCD, so memory and compute are high</td></tr>
+          <tr><th>Edge features</th><td class="cdvae">Distances + <strong>bond angles</strong> (triplets)</td><td class="symmcd">Fourier(fractional difference), 128 frequencies + lattice</td><td class="ours">Distance RBF (Å) + Fourier(fractional displacement), 32 frequencies + lattice embedding</td><td class="trade"><span class="pro">+</span> explicit distances, which SymmCD lacks<br><span class="con">−</span> no explicit angles (CDVAE has them); fewer Fourier terms than SymmCD</td></tr>
+          <tr><th>Node input</th><td class="cdvae">Atom type</td><td class="symmcd">Species + site-symmetry one-hot + time</td><td class="ours">Species + Wyckoff token + space group + Fourier(position)</td><td class="trade"><span class="pro">+</span> symmetry context explicit at every node<br><span class="con">−</span> absolute position input depends on the origin convention</td></tr>
+          <tr><th>Message aggregation</th><td class="cdvae">GemNet interaction blocks</td><td class="symmcd">Mean over neighbours</td><td class="ours">Envelope-weighted sum ÷ (1 + Σ envelope) + soft coordination number</td><td class="trade"><span class="pro">+</span> neighbours fade smoothly at the cutoff; coordination stays visible<br><span class="con">−</span> slightly more computation per layer</td></tr>
+          <tr><th>How conditions enter</th><td class="cdvae">Through latent z (property optimisation by gradient ascent)</td><td class="symmcd">Time + space group concatenated at the input</td><td class="ours"><strong>FiLM in every layer</strong> (time + ion, voltage, capacity, hidden targets) + classifier-free guidance</td><td class="trade"><span class="pro">+</span> the request influences every layer and the space group<br><span class="con">−</span> extra parameters; guidance doubles inference cost</td></tr>
+          <tr><th>Output heads</th><td class="cdvae">Atom count, lattice, composition (from z); coordinate score + types (decoder)</td><td class="symmcd">Lattice, coordinates, species, site symmetry</td><td class="ours">Space group, site count, Wyckoff, species, coordinates, lattice</td><td class="trade"><span class="pro">+</span> generates everything SymmCD has to be given<br><span class="con">−</span> more heads and loss terms to balance (weights untuned)</td></tr>
+          <tr><th>Numerical design</th><td class="cdvae">fp32</td><td class="symmcd">fp32</td><td class="ours">bf16 network; lattice, edges and message sums kept in fp32</td><td class="trade"><span class="pro">+</span> faster on modern GPUs<br><span class="con">−</span> mixed precision adds complexity (now tested)</td></tr>
+        </tbody>
+      </table></div>
+    </div>
+
+    <div class="block" id="architecture-explained">
+      <h3>Each advantage and disadvantage explained</h3>
+      <p class="note">The table above gives the short version. Here is what each point means and why it matters for generating cathodes.</p>
+      <div class="explain-grid">
+
+        <article class="explain">
+          <h4>Overall structure</h4>
+          <p><span class="pro">+</span> <strong>One network decides everything, steered by the request.</strong> The same model chooses the symmetry, the number of sites, the Wyckoff positions, the elements, the positions and the cell, and the request (ion, voltage, capacity) influences each of those choices. In SymmCD the symmetry and size are drawn from training-data frequencies before the network starts, so a voltage target can't affect them. In CDVAE they come out of a latent vector that has no direct link to any target.</p>
+          <p><span class="con">−</span> <strong>Space group and site count are fixed once drawn.</strong> Generation runs in order: space group first (one draw), then number of sites (one draw), then 500 denoising steps for everything else. The first two choices are never revisited. If the space-group draw is a poor fit for the request, the denoiser can't switch groups halfway and has to build the best crystal it can in that group. Positions and the cell, by contrast, are corrected at every step. We compensate by generating ~1,000 candidates per request and screening them, and <code>sg_override</code> can force a group.</p>
+        </article>
+
+        <article class="explain">
+          <h4>What a crystal is</h4>
+          <p><span class="pro">+</span> <strong>Few atoms, symmetry exact by construction.</strong> Only the asymmetric unit is generated: LiFePO₄ is 7 atoms instead of 28, so the model has far fewer numbers to get right. The symmetry operations then build the full cell, so every output has its space group exactly. CDVAE generates every atom separately and often produces "almost symmetric" structures that relax into a lower symmetry.</p>
+          <p><span class="con">−</span> <strong>Depends on spglib standardisation.</strong> Training structures are symmetrised with a 0.1 Å tolerance. A slightly distorted structure (for example a Jahn–Teller-distorted Mn³⁺ cathode) can be snapped to a higher symmetry, so the model learns the idealised version and generates idealised crystals. The real distortion only appears later, when the MLIP relaxes the structure.</p>
+        </article>
+
+        <article class="explain">
+          <h4>Site label</h4>
+          <p><span class="pro">+</span> <strong>Exact placement, atom counting and the fixed-point rule.</strong> A Wyckoff token says exactly where its atom may move (its projection, e.g. "only within this mirror plane"), how many copies it makes (its multiplicity, which drives the atom budget), and whether it is a single fixed point (so two atoms can never be placed on top of each other).</p>
+          <p><span class="con">−</span> <strong>No sharing between space groups, so rare tokens are sparse.</strong> "4a in Pnma" and "4a in Fm-3m" are unrelated tokens with separate embeddings, so the model learns each one from its own examples. Common groups have plenty of data, but tokens of rare groups may appear only a handful of times and be predicted poorly. SymmCD describes a site by its local symmetry ("on an inversion centre"), which means the same in every group, so rare groups benefit from common ones. Issue G4 proposes adding such shared features to our tokens.</p>
+        </article>
+
+        <article class="explain">
+          <h4>Lattice</h4>
+          <p><span class="pro">+</span> <strong>Always a valid cell, and the head knows how many atoms it must hold.</strong> With the k-vector, any six numbers give a real cell, so impossible angle combinations can't occur. The lattice head is also told how many sites and atoms the crystal has, so it can make the cell larger for more atoms instead of guessing the volume.</p>
+          <p><span class="same">=</span> <strong>Same representation as SymmCD.</strong> Both models now use the k-vector, so this is not a point of difference between them.</p>
+        </article>
+
+        <article class="explain">
+          <h4>Backbone</h4>
+          <p><span class="pro">+</span> <strong>Large capacity, cheaper per edge than GemNet.</strong> 8 layers × 1024 matches SymmCD's tuned size and suits ~1M training structures. Each message looks at one pair of atoms. GemNet also processes triplets, whose number grows with the square of the neighbour count, which makes it much more expensive per edge.</p>
+          <p><span class="con">−</span> <strong>About 40% more parameters than SymmCD.</strong> 80M vs ~57M, because every message also takes the lattice embedding (input width 3 × 1024 instead of 2 × 1024). Each training step is slower and uses more memory.</p>
+        </article>
+
+        <article class="explain">
+          <h4>Symmetry of the network</h4>
+          <p><span class="pro">+</span> <strong>No equivariant layers needed.</strong> The outputs (fractional coordinates and lattice k values) don't change when the crystal is rotated, so ordinary layers are enough. Equivariant networks like CDVAE's GemNet need special operations to keep vector outputs consistent under rotation, which adds complexity and cost.</p>
+          <p><span class="con">−</span> <strong>Tied to the standard setting's coordinate frame.</strong> The network sees absolute fractional positions, and their meaning depends on where the origin is placed. Where the origin is arbitrary (space group P1, or along a polar axis), the same crystal described with a shifted origin looks different to the network, which has to learn the standard convention from the data (issue G5).</p>
+        </article>
+
+        <article class="explain">
+          <h4>Graph</h4>
+          <p><span class="pro">+</span> <strong>Sees every real neighbour.</strong> Each atom receives messages from all atoms within 6 Å, including symmetry copies and atoms in neighbouring cells, at their true distances. That is its physical environment: the oxygen octahedron around a Co, the nearest Li–Li hops. SymmCD's network only connects the asymmetric-unit atoms to each other, missing most real neighbours. CDVAE stops at 20 neighbours, which cuts off the second shell in dense oxides.</p>
+          <p><span class="con">−</span> <strong>About 10× more edges than SymmCD.</strong> Roughly 500–2,000 edges per crystal versus 25–150, so each layer processes about ten times more messages. Training needs a large GPU (80 GB recommended) or smaller batches.</p>
+        </article>
+
+        <article class="explain">
+          <h4>Edge features</h4>
+          <p><span class="pro">+</span> <strong>Explicit distances.</strong> Bond lengths in Å go straight into every message, so chemically important differences (Li–O ≈ 2.1 Å vs Co–O ≈ 1.9 Å) are visible directly. SymmCD has to work distances out from fractional differences and the lattice.</p>
+          <p><span class="con">−</span> <strong>No explicit angles; fewer Fourier terms.</strong> The shape of a coordination polyhedron (octahedral vs tetrahedral) has to be inferred from many distances, while CDVAE's GemNet sees bond angles directly. Our 32 Fourier frequencies describe directions inside the cell more coarsely than SymmCD's 128.</p>
+        </article>
+
+        <article class="explain">
+          <h4>Node input</h4>
+          <p><span class="pro">+</span> <strong>Symmetry context at every node.</strong> From the first layer, each atom knows its space group and Wyckoff position, so the network knows, for example, that a site lies on a mirror and can only move within it.</p>
+          <p><span class="con">−</span> <strong>Absolute position depends on the origin convention.</strong> The same issue as under "Symmetry of the network": the position input is absolute, so its meaning relies on the standard origin choice (G5).</p>
+        </article>
+
+        <article class="explain">
+          <h4>Message aggregation</h4>
+          <p><span class="pro">+</span> <strong>Smooth cutoff, coordination stays visible.</strong> Each message is scaled down smoothly as the neighbour approaches 6 Å, so a tiny move across the cutoff causes no jump in the output, which keeps denoising stable. A soft neighbour count is also passed on; a plain mean (as in SymmCD) would hide whether an atom has 4 neighbours or 8.</p>
+          <p><span class="con">−</span> <strong>Slightly more computation per layer.</strong> One extra multiplication per edge and one extra input per node: small next to the cost of the messages themselves.</p>
+        </article>
+
+        <article class="explain">
+          <h4>How conditions enter</h4>
+          <p><span class="pro">+</span> <strong>The request influences every layer and the space group.</strong> FiLM gives every feature in all 8 layers a scale and a shift computed from the request, and the request also decides the space group and site count. SymmCD has no property conditioning. CDVAE can only steer properties afterwards, by gradient ascent in its latent space with a separate property predictor.</p>
+          <p><span class="con">−</span> <strong>Extra parameters; guidance doubles inference cost.</strong> Each FiLM layer adds weights. Classifier-free guidance runs the network twice per step (with and without the request) and combines the two, so sampling takes about twice as long.</p>
+        </article>
+
+        <article class="explain">
+          <h4>Output heads</h4>
+          <p><span class="pro">+</span> <strong>Generates everything SymmCD has to be given.</strong> SymmCD needs the space group and the number of sites supplied from data statistics. Ours produces both from the request.</p>
+          <p><span class="con">−</span> <strong>More heads and loss terms to balance.</strong> Six loss terms are added together with untuned weights. An easy one (such as the space group) can improve quickly while a harder one (species, coordinates) lags. The training log now reports accuracy for each, so the weights can be tuned.</p>
+        </article>
+
+        <article class="explain">
+          <h4>Numerical design</h4>
+          <p><span class="pro">+</span> <strong>Faster on modern GPUs.</strong> bf16 halves activation memory and roughly doubles throughput on A100/H100 cards, which matters at 80M parameters.</p>
+          <p><span class="con">−</span> <strong>Mixed precision adds complexity.</strong> Some steps must stay in full precision: the lattice matrix exponential produced invalid (NaN) cells in bf16, and message sums need matching types. Both are handled and covered by tests, but they are extra code paths to maintain.</p>
+        </article>
+
+      </div>
+    </div>
+
+    <div class="verdicts">
+      <div class="verdict">
+        <span class="pill good">Against CDVAE</span>
+        <ol>
+          <li><strong>Gains:</strong> symmetry built in, a lattice refined together with the atoms rather than fixed up front, an uncapped neighbour graph, direct conditioning on the request.</li>
+          <li><strong>Loses:</strong> explicit bond angles, equivariant outputs, a latent space to optimise in.</li>
+        </ol>
+      </div>
+      <div class="verdict">
+        <span class="pill good">Against SymmCD</span>
+        <ol>
+          <li><strong>Shares</strong> the core idea: asymmetric unit + k-vector lattice.</li>
+          <li><strong>Gains:</strong> real neighbours with true distances, conditioning in every layer, space group and site count learned from the request.</li>
+          <li><strong>Loses:</strong> cross-group sharing of site labels; costs more (~40% more parameters, ~10× more edges per crystal).</li>
+        </ol>
+      </div>
+      <div class="verdict">
+        <span class="pill warn">Risks to check in training</span>
+        <ol>
+          <li>Rare Wyckoff tokens (G4): add shared site-symmetry features if rare groups lag.</li>
+          <li>No explicit angles: check coordination geometry of generated samples.</li>
+          <li>Memory cost of the full graph (G3c): add edge-budget batching if training runs out of memory.</li>
+        </ol>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================ DIFFUSION FLOW ============================ -->
+  <section class="part" id="diffusion-flow">
+    <div class="part-head">
+      <span class="eyebrow">Overview</span>
+      <h2>Diffusion: SymmCD vs ours</h2>
+      <p class="note">The diffusion is the procedure around the network: how noise is added in training, and how the network is applied step after step to turn noise into a crystal. Both models run the same kind of loop; the highlighted steps are where ours differs.</p>
+    </div>
+
+    <div class="block">
+      <h3>Generation flow</h3>
+      <div class="flow-pair">
+        <div class="flow-col">
+          <div class="flow-head c-symmcd">SymmCD</div>
+          <ol class="flow">
+            <li class="step"><span class="ph">input</span><b>No request</b><span>Generates without a target property</span></li>
+            <li class="step diff"><span class="ph">once</span><b>Space group</b><span>Drawn from fixed training-data frequencies</span></li>
+            <li class="step diff"><span class="ph">once</span><b>Site count</b><span>Drawn from the counts seen for that group in the data</span></li>
+            <li class="step"><span class="ph">start</span><b>Pure noise</b><span>Positions uniform; k random on free components; element and site-symmetry labels random, with data frequencies</span></li>
+            <li class="step loop diff"><span class="ph">× 1,000 steps</span><b>Denoise</b><span>Corrector on positions → reverse SDE on positions (free, not constrained) → DDPM step on k → <em>every</em> label resampled from the predicted posterior, so any label can change at any step</span></li>
+            <li class="step diff"><span class="ph">end</span><b>Snap</b><span>Each site moved to the nearest Wyckoff position (<code>modify_frac_coords</code>)</span></li>
+            <li class="step"><span class="ph">end</span><b>Expand</b><span>Symmetry operations build the full cell</span></li>
+          </ol>
+        </div>
+        <div class="flow-col">
+          <div class="flow-head c-ours">Ours</div>
+          <ol class="flow">
+            <li class="step diff"><span class="ph">input</span><b>Request</b><span>Ion, voltage, capacity (+ hidden targets: stable, small volume change)</span></li>
+            <li class="step diff"><span class="ph">once</span><b>Space group</b><span>Sampled from a learned classifier p(group | request)</span></li>
+            <li class="step diff"><span class="ph">once</span><b>Site count</b><span>Sampled from p(count | request, group), limited to what fits the atom budget</span></li>
+            <li class="step"><span class="ph">start</span><b>Pure noise</b><span>Real sites MASK, unused slots NULL (out of the graph); positions uniform; k ~ N(0, 1) on free components</span></li>
+            <li class="step loop diff"><span class="ph">× 500 steps</span><b>Denoise</b><span>Corrector → reverse SDE on positions, <em>kept on each Wyckoff subspace</em> → DDIM step on k → reveal elements for sites whose Wyckoff position is known (ion guaranteed) → reveal Wyckoff positions (within budget, no reused fixed point, all by t = 0.3). Guidance: 2 passes per call, sharing one graph</span></li>
+            <li class="step"><span class="ph">end</span><b>Expand</b><span>Symmetry operations build the full cell; no snapping needed</span></li>
+            <li class="step diff"><span class="ph">after</span><b>Screen and rank</b><span>MLIP relax, E<sub>hull</sub>, voltage, capacity, volume change, Li path → top 5 CIFs</span></li>
+          </ol>
+        </div>
+      </div>
+    </div>
+
+    <div class="block">
+      <h3>Training flow (one step)</h3>
+      <div class="flow-pair">
+        <div class="flow-col">
+          <div class="flow-head c-symmcd">SymmCD</div>
+          <ol class="flow">
+            <li class="step"><span class="ph">data</span><b>Real crystal</b><span>Asymmetric unit + space group (MP-20)</span></li>
+            <li class="step"><span class="ph">time</span><b>Random t</b><span>One of 1,000 discrete steps</span></li>
+            <li class="step diff"><span class="ph">noise</span><b>Damage it</b><span>Positions: wrapped normal on every site, not constrained. k: DDPM. Elements and site symmetries: swapped for random real labels (D3PM, marginal prior)</span></li>
+            <li class="step"><span class="ph">network</span><b>CSPNet</b><span>Time + space group concatenated at the input; fully connected graph</span></li>
+            <li class="step diff"><span class="ph">loss</span><b>Compare</b><span>Position score (normalised) ×1, k ×5, elements ×0.1, site symmetry ×10</span></li>
+          </ol>
+        </div>
+        <div class="flow-col">
+          <div class="flow-head c-ours">Ours</div>
+          <ol class="flow">
+            <li class="step diff"><span class="ph">data</span><b>Real crystal + request</b><span>Asymmetric unit, space group, ion/voltage/capacity; row weight (DFT 1.0, ML lower)</span></li>
+            <li class="step"><span class="ph">time</span><b>Random t</b><span>Continuous in (0, 1]</span></li>
+            <li class="step diff"><span class="ph">noise</span><b>Damage it</b><span>Wyckoff labels hidden with mask_prob(t) (none below t = 0.3); elements hidden at least as often; positions: wrapped normal <em>projected onto each Wyckoff subspace</em>; k: DDPM. Request dropped 15% of the time (for guidance)</span></li>
+            <li class="step diff"><span class="ph">network</span><b>Our GNN</b><span>FiLM on time + request in every layer; radius graph over all copies</span></li>
+            <li class="step diff"><span class="ph">loss</span><b>Compare</b><span>Space group + site count (CE), Wyckoff + elements (CE on hidden real sites), positions (normalised), k; all × row weight</span></li>
+          </ol>
+        </div>
+      </div>
+    </div>
+
+    <div class="block">
+      <h3>Direct differences in the diffusion design</h3>
+      <div class="tw"><table class="has-trade">
+        <thead><tr><th>Aspect</th><th class="symmcd">SymmCD</th><th class="ours">Ours</th><th class="trade">Ours: advantage / disadvantage</th></tr></thead>
+        <tbody>
+          <tr><th>What is diffused</th><td class="symmcd">Positions, k, element labels, site-symmetry labels; space group and count are fixed inputs</td><td class="ours">Positions, k, Wyckoff labels, element labels; space group and count sampled from learned heads first</td><td class="trade"><span class="pro">+</span> the request can steer symmetry and size<br><span class="con">−</span> those two choices can't be revised during denoising</td></tr>
+          <tr><th>Time</th><td class="symmcd">Discrete, 1,000 steps</td><td class="ours">Continuous t ∈ (0, 1], 500 sampling steps</td><td class="trade"><span class="pro">+</span> the number of sampling steps can change without retraining<br><span class="con">−</span> whether 500 is enough must be checked on validation</td></tr>
+          <tr><th>Position noise</th><td class="symmcd">Wrapped normal, σ 0.005 → 0.5, target normalised by its RMS</td><td class="ours">Same, plus projection onto each site's Wyckoff subspace</td><td class="trade"><span class="same">=</span> same core process and normalisation<br><span class="pro">+</span> atoms never leave their symmetric position<br><span class="con">−</span> score approximate where a constraint couples axes (C4)</td></tr>
+          <tr><th>Position sampler</th><td class="symmcd">Predictor–corrector</td><td class="ours">Predictor–corrector</td><td class="trade"><span class="same">=</span> same</td></tr>
+          <tr><th>Cell</th><td class="symmcd">k-vector, DDPM, ancestral (random) reverse steps</td><td class="ours">k-vector, DDPM, deterministic DDIM reverse steps</td><td class="trade"><span class="same">=</span> same representation and training<br><span class="pro">+</span> stable cell trajectory<br><span class="con">−</span> less variety in cell shape</td></tr>
+          <tr><th>Label noise</th><td class="symmcd">Labels swapped for other real labels (D3PM, data-frequency prior)</td><td class="ours">Labels hidden behind MASK (absorbing)</td><td class="trade"><span class="pro">+</span> the network always knows which labels are unknown; loss focuses on them<br><span class="con">−</span> fewer supervised labels per example</td></tr>
+          <tr><th>Label reverse process</th><td class="symmcd">Every label resampled at every step; any can change</td><td class="ours">Each label revealed once: Wyckoff by t = 0.3, element one step after its Wyckoff label</td><td class="trade"><span class="pro">+</span> sites are fixed early, leaving time to settle; elements conditioned on their site<br><span class="con">−</span> a poor label can't be corrected later</td></tr>
+          <tr><th>Site labels</th><td class="symmcd">Site-symmetry point group per axis, prior per space group</td><td class="ours">Wyckoff tokens of the chosen space group</td><td class="trade"><span class="pro">+</span> exact projection, multiplicity and fixed-point information<br><span class="con">−</span> no sharing between groups (G4)</td></tr>
+          <tr><th>Symmetry enforcement</th><td class="symmcd">Snap to the nearest Wyckoff position after the last step</td><td class="ours">Projection at every step; nothing to snap</td><td class="trade"><span class="pro">+</span> no sudden move at the end<br><span class="con">−</span> relies on the Wyckoff choice made earlier</td></tr>
+          <tr><th>Constraints while sampling</th><td class="symmcd">None beyond the drawn site count</td><td class="ours">Atom budget per primitive cell; no two atoms on one fixed point; working ion guaranteed</td><td class="trade"><span class="pro">+</span> sensible sizes, no overlapping atoms, the ion is always present<br><span class="con">−</span> the budget check uses a lower bound (rarely, a choice can still overshoot)</td></tr>
+          <tr><th>Conditioning</th><td class="symmcd">Space group only (embedding concatenated at the input)</td><td class="ours">FiLM in every layer + classifier-free guidance (w = 2.5; 1.0 for space group and count)</td><td class="trade"><span class="pro">+</span> steers every step toward the request<br><span class="con">−</span> two passes per call, so about 2× sampling cost</td></tr>
+          <tr><th>Network calls per crystal</th><td class="symmcd num">~2,000 (1,000 steps × predictor + corrector)</td><td class="ours num">~1,000 (500 × 2); ~2,000 with guidance</td><td class="trade"><span class="same">=</span> similar total with guidance<br><span class="con">−</span> each call has a larger graph</td></tr>
+          <tr><th>After sampling</th><td class="symmcd">Snap, expand</td><td class="ours">Expand, then screen and rank for the cathode request</td><td class="trade"><span class="pro">+</span> returns ranked, usable cathodes, not just valid crystals<br><span class="con">−</span> screening (MLIP relaxations) dominates the run time</td></tr>
+        </tbody>
+      </table></div>
+    </div>
+  </section>
+
+  <!-- ============================ PART A ============================ -->
+  <section class="part" id="cdvae">
+    <div class="part-head">
+      <span class="eyebrow">Part A</span>
+      <h2>CDVAE vs our model</h2>
+    </div>
+
+    <div class="block">
+      <h3>A1 · Generative framework</h3>
+      <div class="tw"><table class="has-trade">
+        <thead><tr><th></th><th class="cdvae">CDVAE</th><th class="ours">Ours</th><th class="trade">Ours: advantage / disadvantage</th></tr></thead>
+        <tbody>
+          <tr><th>Model family</th><td class="cdvae">VAE + score-based decoder (hybrid)</td><td class="ours">Diffusion only, joint over all modalities</td><td class="trade"><span class="pro">+</span> One framework; every part of the crystal is refined jointly<br><span class="con">−</span> No latent space to interpolate in or optimise over</td></tr>
+          <tr><th>Global properties</th><td class="cdvae">Number of atoms, lattice and composition <strong>predicted once</strong> from latent z by MLPs; never diffused</td><td class="ours">Space group and site count <strong>sampled once</strong> from conditional classifier heads; lattice, Wyckoff tokens, species and coordinates <strong>diffused jointly</strong></td><td class="trade"><span class="pro">+</span> Lattice is refined alongside the atoms, so each adapts to the other<br><span class="con">−</span> Space group and site count are fixed once drawn and can't be revised later</td></tr>
+          <tr><th>Latent space</th><td class="cdvae">z ∈ ℝ²⁵⁶ from a DimeNet++ encoder; prior N(0, I); KL weight β = 0.01</td><td class="ours">None</td><td class="trade"><span class="pro">+</span> No KL term or encoder to balance<br><span class="con">−</span> No latent-space property optimisation (we use conditioning instead)</td></tr>
+          <tr><th>What is diffused</th><td class="cdvae">Cartesian coordinates (annealed Langevin) and atom types (noised composition probabilities)</td><td class="ours">Wyckoff tokens, species, fractional coordinates, lattice (space group and site count are sampled, not diffused)</td><td class="trade"><span class="pro">+</span> Positions, cell and site types co-adapt during denoising<br><span class="con">−</span> More processes and schedules to tune</td></tr>
+          <tr><th>Symmetry</th><td class="cdvae">None: generates the full P1 cell; symmetry can only emerge</td><td class="ours">Built in: asymmetric unit + space group + Wyckoff positions</td><td class="trade"><span class="pro">+</span> Symmetric crystals by construction, with far fewer variables to learn<br><span class="con">−</span> Depends on spglib standardisation (symprec 0.1); slightly distorted structures get idealised</td></tr>
+        </tbody>
+      </table></div>
+      <p class="note">CDVAE fixes cell size and lattice at the start and cannot revise them while denoising. Our model refines lattice and atoms together, so each can adapt to the other.</p>
+    </div>
+
+    <div class="block">
+      <h3>A2 · Diffusion process for each modality</h3>
+      <div class="tw"><table class="has-trade">
+        <thead><tr><th>Modality</th><th class="cdvae">CDVAE</th><th class="ours">Ours</th><th class="trade">Ours: advantage / disadvantage</th></tr></thead>
+        <tbody>
+          <tr><th>Coordinates</th><td class="cdvae">NCSN-style score matching: 50 geometric σ levels, <strong>10 → 0.01 Å in Cartesian space</strong>; target = minimum-image Cartesian displacement / σ²</td><td class="ours"><strong>VE wrapped normal on the torus</strong>, fractional, σ 0.005 → 0.5 geometric; target = wrapped-normal score summed over images k ∈ {−3…3}, divided by its RMS at σ so every noise level has unit scale</td><td class="trade"><span class="pro">+</span> Unit-scale target trains every noise level evenly<br><span class="con">−</span> Noise is uniform in fractional units, so it is uneven in Å for long or skewed cells</td></tr>
+          <tr><th>Periodicity</th><td class="cdvae">Noise added in Cartesian, converted back to fractional; minimum-image distance for the target</td><td class="ours">Noise lives natively on [0,1)³ (<code>wrap01</code>, <code>wrap_half</code>)</td><td class="trade"><span class="pro">+</span> Exact periodic geometry with no Cartesian round trip<br><span class="con">−</span> Target needs a sum over periodic images (cheap)</td></tr>
+          <tr><th>Symmetry constraint</th><td class="cdvae">None</td><td class="ours">Noise and target projected onto each site's Wyckoff subspace</td><td class="trade"><span class="pro">+</span> Sites never leave their Wyckoff subspace, so no final snapping<br><span class="con">−</span> Score is computed per axis, which is approximate where a constraint couples axes (issue C4)</td></tr>
+          <tr><th>Atom types</th><td class="cdvae">Continuous noise on composition probabilities: 50 levels, σ 5 → 0.01; loss = CE / σ</td><td class="ours"><strong>Absorbing-state (masked) discrete diffusion</strong>; every Wyckoff token decided by t = 0.3, each species one step after its Wyckoff token; CE on masked real sites only</td><td class="trade"><span class="pro">+</span> All sites decided while there is still noise left to settle; species conditioned on the Wyckoff position<br><span class="con">−</span> A revealed token can't be changed later</td></tr>
+          <tr><th>Lattice</th><td class="cdvae"><strong>Not diffused</strong>: MLP(z) → 6 parameters, lengths scaled by N<sup>1/3</sup>, MSE</td><td class="ours"><strong>DDPM, cosine ᾱ(t)</strong> on the standardised <strong>k-vector</strong> (L = expm(Σ kᵢBᵢ), always a valid cell); only free components noised (crystal-system mask)</td><td class="trade"><span class="pro">+</span> Always a valid cell, and refined together with the atoms<br><span class="con">−</span> k components are less readable than a, b, c and angles</td></tr>
+          <tr><th>Number of atoms</th><td class="cdvae">Classifier on z</td><td class="ours">Classifier for the number of asymmetric-unit sites (on conditions + space group); every Wyckoff choice kept within an atom budget per primitive cell</td><td class="trade"><span class="pro">+</span> Depends on the request; the atom budget prevents oversized cells<br><span class="con">−</span> One more head to train; the budget check uses a lower bound</td></tr>
+          <tr><th>Noise-level input</th><td class="cdvae">Decoder is <strong>not given σ</strong>; outputs are divided by σ (NCSN trick)</td><td class="ours">Sinusoidal time embedding injected through <strong>FiLM in every layer</strong></td><td class="trade"><span class="pro">+</span> Noise level reaches every layer explicitly</td></tr>
+        </tbody>
+      </table></div>
+    </div>
+
+    <div class="block">
+      <h3>A3 · Networks</h3>
+      <div class="tw"><table class="has-trade">
+        <thead><tr><th></th><th class="cdvae">CDVAE</th><th class="ours">Ours</th><th class="trade">Ours: advantage / disadvantage</th></tr></thead>
+        <tbody>
+          <tr><th>Encoder</th><td class="cdvae">DimeNet++ (4 blocks, cutoff 7 Å, ≤ 20 neighbours)</td><td class="ours">None</td><td class="trade"><span class="pro">+</span> Nothing extra to train<br><span class="con">−</span> No latent representation of whole crystals</td></tr>
+          <tr><th>Denoiser</th><td class="cdvae"><strong>GemNet-T</strong> (hidden 128): angles via atom triplets; equivariant <strong>Cartesian vector output</strong></td><td class="ours"><strong>Invariant message passing</strong>, 8 layers × 1024 (~80M parameters): RBF(distance) + Fourier(fractional displacement, 32 frequencies) + lattice embedding</td><td class="trade"><span class="pro">+</span> Wide network; invariant layers are cheaper per edge than GemNet's triplets<br><span class="con">−</span> No explicit bond angles; geometry beyond distances is learned indirectly</td></tr>
+          <tr><th>Graph</th><td class="cdvae">Radius 7 Å, <strong>capped at 20 neighbours</strong>, rebuilt each step</td><td class="ours">Radius 6 Å over <strong>every distinct symmetry copy and lattice translation</strong> of each asymmetric-unit site; no neighbour cap; coinciding copies counted once</td><td class="trade"><span class="pro">+</span> Every true neighbour within 6 Å, verified against pymatgen<br><span class="con">−</span> Many edges in dense or small cells, so memory use is high</td></tr>
+          <tr><th>Why invariance is enough</th><td class="cdvae">Needs equivariance because it predicts Cartesian vectors</td><td class="ours">Outputs are fractional noise and lattice parameters, which don't change under rotation</td><td class="trade"><span class="pro">+</span> No equivariant layers needed<br><span class="con">−</span> Predictions are tied to the standard setting's fractional frame (issue G5)</td></tr>
+        </tbody>
+      </table></div>
+    </div>
+
+    <div class="block">
+      <h3>A4 · Losses</h3>
+      <div class="eqs">
+        <div class="eq"><span class="label c-cdvae">CDVAE · model.py:557-573</span>
+<pre>L = 1·CE(n_atoms) + 10·MSE(lattice)
+  + 10·score(coords) + 1·CE(types)/σ
+  + 1·CE(composition) + 0.01·KL(z)</pre></div>
+        <div class="eq"><span class="label c-ours">Ours · model.py, SymmCD.loss</span>
+<pre>L = Σ w_row · [ CE(sg) + CE(site count)
+      + CE(Wyckoff | masked real sites)
+      + CE(species | masked real sites)
+      + MSE(coord ε / RMS(σ), projected)
+      + MSE(lattice ε, free k) ] / Σ w_row</pre></div>
+      </div>
+      <ul class="plain">
+        <li>CDVAE weights its coordinate loss by σ², the standard denoising score-matching weighting. Ours predicts ε divided by its RMS at σ, so every noise level contributes at unit scale (as DiffCSP does).</li>
+        <li>Ours weights each row: DFT rows 1.0, ML-labelled rows lower and scaled by confidence. CDVAE treats every training structure equally.</li>
+      </ul>
+    </div>
+
+    <div class="block">
+      <h3>A5 · Sampling</h3>
+      <div class="tw"><table class="has-trade">
+        <thead><tr><th></th><th class="cdvae">CDVAE</th><th class="ours">Ours</th><th class="trade">Ours: advantage / disadvantage</th></tr></thead>
+        <tbody>
+          <tr><th>Start</th><td class="cdvae">z ~ N(0, I) → predict N, lattice, composition → random coordinates</td><td class="ours">Space group → number of sites (both from conditional heads) → those sites MASK, x ~ U[0,1)³, lattice ~ N(0, 1) on free k components</td><td class="trade"><span class="pro">+</span> The request influences symmetry and size before any atom is placed<br><span class="con">−</span> A poor space-group or size draw can't be corrected later</td></tr>
+          <tr><th>Algorithm</th><td class="cdvae"><strong>Annealed Langevin dynamics</strong>: 50 levels × 100 steps = <span class="mono">5,000</span> network calls; types reset by argmax every step</td><td class="ours"><strong>Predictor–corrector</strong> for coordinates (reverse VE SDE + Langevin corrector) + <strong>DDIM (η = 0)</strong> for lattice + <strong>progressive unmasking</strong> for tokens; <span class="mono">500</span> steps, 2 network calls per step, ×2 with guidance</td><td class="trade"><span class="pro">+</span> About 5× fewer network calls than CDVAE<br><span class="con">−</span> Corrector and guidance each double the calls per step</td></tr>
+          <tr><th>Symmetry</th><td class="cdvae">None</td><td class="ours">Each newly unmasked site is placed on its Wyckoff subspace; every update projected</td><td class="trade"><span class="pro">+</span> Outputs are symmetric without post-processing<br><span class="con">−</span> If an early Wyckoff choice is poor, the site stays confined to it</td></tr>
+          <tr><th>Lattice</th><td class="cdvae">Fixed after the first prediction</td><td class="ours">Refined at every step</td><td class="trade"><span class="pro">+</span> Cell adapts as the atoms settle<br><span class="con">−</span> Deterministic DDIM steps give less lattice variety than ancestral sampling</td></tr>
+        </tbody>
+      </table></div>
+    </div>
+
+    <div class="block">
+      <h3>A6 · Conditioning</h3>
+      <div class="tw"><table class="has-trade">
+        <thead><tr><th></th><th class="cdvae">CDVAE</th><th class="ours">Ours</th><th class="trade">Ours: advantage / disadvantage</th></tr></thead>
+        <tbody>
+          <tr><th>Property-guided generation</th><td class="cdvae"><strong>Property optimisation</strong>: gradient ascent on z with a property predictor (optional <code>predict_property</code>), then decode</td><td class="ours"><strong>Conditional generation</strong> on ion, voltage, capacity, e_hull, ΔV and source token, with <strong>classifier-free guidance</strong> (15% full dropout + 5% per-field dropout)</td><td class="trade"><span class="pro">+</span> One sampling run per request, no per-request optimisation; guidance strength is tunable<br><span class="con">−</span> Needs labelled data for each condition; combined targets may be rare in training (issue E2)</td></tr>
+          <tr><th>Several targets at once</th><td class="cdvae">Awkward: one predictor per property</td><td class="ours">Built in: each field has its own presence mask</td><td class="trade"><span class="pro">+</span> Any subset of targets can be given<br><span class="con">−</span> Hidden targets fixed at sampling (e_hull 0, ΔV 0.02) may be off-distribution</td></tr>
+        </tbody>
+      </table></div>
+    </div>
+
+    <div class="block">
+      <h3>A7 · Training recipe</h3>
+      <div class="tw"><table class="has-trade">
+        <thead><tr><th></th><th class="cdvae">CDVAE</th><th class="ours">Ours</th><th class="trade">Ours: advantage / disadvantage</th></tr></thead>
+        <tbody>
+          <tr><th>Optimiser</th><td class="cdvae">Adam, lr 1e-3</td><td class="ours">AdamW, lr 3e-4 (Regime A) / 1e-4 (Regime B)</td><td class="trade"><span class="pro">+</span> Standard choice for large diffusion models<br><span class="con">−</span> Learning rates not yet tuned</td></tr>
+          <tr><th>Schedule</th><td class="cdvae">ReduceLROnPlateau, min 1e-4</td><td class="ours">Cosine with linear warmup (5k / 1k steps), floor 5%</td><td class="trade"><span class="pro">+</span> Predictable; warmup protects early training<br><span class="con">−</span> Total steps must be fixed in advance</td></tr>
+          <tr><th>Length</th><td class="cdvae num">1,000 epochs (MP-20)</td><td class="ours num">300k steps (A) + 50k (B)</td><td class="trade"><span class="pro">+</span> Step-based, independent of dataset size<br><span class="con">−</span> Days of compute at 80M parameters</td></tr>
+          <tr><th>Stabilisation</th><td class="cdvae">Teacher forcing of the lattice for the first 500 epochs; gradient clip by value 0.5</td><td class="ours">EMA 0.999 (B starts from A's EMA weights); gradient-norm clip 1.0; bf16 AMP</td><td class="trade"><span class="pro">+</span> EMA gives smoother samples; bf16 is faster<br><span class="con">−</span> bf16 needs float32 for messages and lattice geometry (now handled)</td></tr>
+          <tr><th>Data</th><td class="cdvae">MP-20 / Perov-5 / Carbon-24 (~45k for MP-20, ≤ 20 atoms)</td><td class="ours">LeMat DFT (~0.6–1M) + Energy-GNoME cathodes (~25k); pretrain on ≤ 20 sites, then fine-tune on cathodes</td><td class="trade"><span class="pro">+</span> About 20× more structures, plus real cathode labels<br><span class="con">−</span> Mixed DFT and ML labels need source weights; ML labels are noisier</td></tr>
+        </tbody>
+      </table></div>
+    </div>
+  </section>
+
+  <!-- ============================ PART B ============================ -->
+  <section class="part" id="symmcd">
+    <div class="part-head">
+      <span class="eyebrow">Part B</span>
+      <h2>SymmCD vs our model</h2>
+      <p class="note">Both generate the asymmetric unit under a space group. They differ in how symmetry is encoded, how each part is diffused, and what can be conditioned on.</p>
+    </div>
+
+    <div class="block">
+      <h3>B1 · How symmetry is represented</h3>
+      <div class="tw"><table class="has-trade">
+        <thead><tr><th></th><th class="symmcd">SymmCD</th><th class="ours">Ours</th><th class="trade">Ours: advantage / disadvantage</th></tr></thead>
+        <tbody>
+          <tr><th>Space group</th><td class="symmcd"><strong>Sampled from fixed training frequencies</strong> (not learned), then given to the network as a binary feature vector (<code>sg_condition</code>)</td><td class="ours"><strong>Sampled from a learned classifier</strong> p(space group | request): <code>sg_head</code>, trained with cross-entropy, sampled (not argmax) with its own guidance strength</td><td class="trade"><span class="pro">+</span> The request steers symmetry (layered vs spinel vs olivine)<br><span class="con">−</span> Can over-favour a few groups; watch space-group entropy, keep sg_guidance at 1, override if needed</td></tr>
+          <tr><th>Number of sites</th><td class="symmcd">Sampled from the empirical per-space-group distribution of representative counts</td><td class="ours">Generated by a head conditioned on the request and space group, limited by an atom budget per primitive cell; unused slots stay out of the graph</td><td class="trade"><span class="pro">+</span> Cell size follows the request; the atom budget prevents oversized cells<br><span class="con">−</span> A learned head can be miscalibrated, while SymmCD's empirical counts match the data exactly</td></tr>
+          <tr><th>Site label</th><td class="symmcd"><strong>Site-symmetry point group, one-hot per symmetry axis</strong>, shared across all 230 groups</td><td class="ours"><strong>Wyckoff token</strong> = (space group, letter, stabiliser operations, offsets); vocabulary built from the data, specific to each group</td><td class="trade"><span class="pro">+</span> Exact decoding; each token carries its projection, multiplicity and free coordinates<br><span class="con">−</span> Nothing shared between groups, so rare tokens see few examples (issue G4)</td></tr>
+          <tr><th>Coordinates under symmetry</th><td class="symmcd">Noise <strong>not projected</strong> in training; after sampling each site is snapped to the nearest Wyckoff position (<code>modify_frac_coords</code>)</td><td class="ours"><strong>Projected in training and sampling</strong>: noise, target and every update stay on the Wyckoff subspace</td><td class="trade"><span class="pro">+</span> No snapping step that can move atoms at the end<br><span class="con">−</span> Approximate score where constraints couple axes (issue C4)</td></tr>
+        </tbody>
+      </table></div>
+      <ul class="plain">
+        <li>SymmCD's site-symmetry encoding generalises across space groups: "a site on a mirror" means the same thing in every group, which helps rare groups. Our tokens are group-specific, so rare (group, Wyckoff) pairs get little training data.</li>
+        <li>Our exact projection avoids SymmCD's final snapping step, which can move atoms noticeably. Ours never leaves the allowed subspace.</li>
+        <li>Conditioning requires generating the space group: voltage, ion and capacity should influence the group and cell size. SymmCD samples both from the data regardless of any target.</li>
+      </ul>
+    </div>
+
+    <div class="block">
+      <h3>B2 · Diffusion processes</h3>
+      <div class="tw"><table class="has-trade">
+        <thead><tr><th>Modality</th><th class="symmcd">SymmCD</th><th class="ours">Ours</th><th class="trade">Ours: advantage / disadvantage</th></tr></thead>
+        <tbody>
+          <tr><th>Coordinates</th><td class="symmcd">VE wrapped normal, σ 0.005 → 0.5, 1,000 discrete steps</td><td class="ours"><strong>Same process</strong> (σ 0.005 → 0.5), continuous t ∈ [0, 1], plus Wyckoff projection</td><td class="trade"><span class="same">=</span> Same noise process as SymmCD<br><span class="pro">+</span> Unit-scale target</td></tr>
+          <tr><th>Lattice</th><td class="symmcd"><strong>k-vector</strong> L = exp(Σ kᵢBᵢ), 6 numbers with crystal-system mask; DDPM (cosine)</td><td class="ours"><strong>Same k-vector</strong>, standardised, crystal-system mask; DDPM (cosine). One conversion for network and CIF</td><td class="trade"><span class="same">=</span> Same representation as SymmCD</td></tr>
+          <tr><th>Atom types</th><td class="symmcd"><strong>D3PM with marginal prior</strong>: Qₜ = αₜI + (1−αₜ)·1mᵀ, m = element frequency in training; noisy tokens are other elements</td><td class="ours"><strong>Absorbing (masked) diffusion</strong>: noisy tokens are MASK; each species chosen one step after its site's Wyckoff token, conditioned on it</td><td class="trade"><span class="pro">+</span> Species conditioned on the Wyckoff position; MASK is unambiguous<br><span class="con">−</span> D3PM can resample a token; ours can't after reveal</td></tr>
+          <tr><th>Site symmetry / Wyckoff</th><td class="symmcd">D3PM marginal, per axis, prior per space group</td><td class="ours">Masked diffusion, all decided by t = 0.3; a fixed point can't be taken twice</td><td class="trade"><span class="pro">+</span> Decided early; no two atoms on one fixed point<br><span class="con">−</span> Early decisions are made from still-noisy coordinates</td></tr>
+          <tr><th>Discrete target</th><td class="symmcd">Predicts x₀ probabilities; NLL on all sites</td><td class="ours">Predicts x₀ logits; CE on masked sites only</td><td class="trade"><span class="pro">+</span> Loss focuses on the sites still unknown<br><span class="con">−</span> Fewer supervised sites per training example than NLL on all sites</td></tr>
+        </tbody>
+      </table></div>
+      <p class="note">Both models now use the k-vector lattice: a log-matrix parametrisation in which crystal-system constraints become linear masks and every lattice is a valid cell. Ours originally diffused lengths and angles separately, which allowed impossible triclinic angle sets; switching to the k-vector removed that.</p>
+    </div>
+
+    <div class="block">
+      <h3>B3 · Network</h3>
+      <div class="tw"><table class="has-trade">
+        <thead><tr><th></th><th class="symmcd">SymmCD</th><th class="ours">Ours</th><th class="trade">Ours: advantage / disadvantage</th></tr></thead>
+        <tbody>
+          <tr><th>Backbone</th><td class="symmcd">CSPNet, <strong>8 × 1024</strong> (~57M parameters, estimated from its config)</td><td class="ours">CSPNet-style message passing, <strong>8 × 1024</strong> (~80M; each message also takes the lattice embedding)</td><td class="trade"><span class="pro">+</span> Same capacity class as SymmCD<br><span class="con">−</span> About 40% more parameters, so slower per step</td></tr>
+          <tr><th>Graph</th><td class="symmcd">Fully connected among asymmetric-unit sites; no symmetry images, no periodic copies</td><td class="ours">Radius 6 Å over every distinct symmetry copy and lattice translation; matches pymatgen's neighbour list exactly (<code>tests/test_edges.py</code>)</td><td class="trade"><span class="pro">+</span> Real neighbours with true distances, including symmetry copies<br><span class="con">−</span> Far more edges than a fully connected asymmetric unit</td></tr>
+          <tr><th>Edges per crystal</th><td class="symmcd num">n_rep², typically ~25–150</td><td class="ours num">Real neighbour count, typically ~500–2,000</td><td class="trade"><span class="pro">+</span> Richer local environment per site<br><span class="con">−</span> Roughly 10× the edge compute per layer</td></tr>
+          <tr><th>Edge features</th><td class="symmcd">Fourier(fractional difference), 128 frequencies + lattice k</td><td class="ours">RBF(distance, 32) + Fourier(fractional displacement, 32) + lattice embedding</td><td class="trade"><span class="pro">+</span> Explicit distances in Å<br><span class="con">−</span> Fewer Fourier frequencies (32 vs 128)</td></tr>
+          <tr><th>Node input</th><td class="symmcd">Species + site-symmetry one-hot + time</td><td class="ours">Species + Wyckoff + space group + Fourier(position)</td><td class="trade"><span class="pro">+</span> Space group and Wyckoff position given explicitly<br><span class="con">−</span> Absolute position features depend on the origin convention (issue G5)</td></tr>
+          <tr><th>Time and condition</th><td class="symmcd">Sinusoidal time (dim 10) concatenated with space-group embedding (512)</td><td class="ours">Time + conditions → FiLM in every layer</td><td class="trade"><span class="pro">+</span> Conditions reach every layer<br><span class="con">−</span> Extra parameters per layer</td></tr>
+        </tbody>
+      </table></div>
+    </div>
+
+    <div class="block">
+      <h3>B4 · Loss weights (from each config)</h3>
+      <div class="tw"><table class="has-trade">
+        <thead><tr><th>Term</th><th class="symmcd">SymmCD</th><th class="ours">Ours</th><th class="trade">Ours: advantage / disadvantage</th></tr></thead>
+        <tbody>
+          <tr><th>Lattice</th><td class="symmcd num"><strong>5</strong></td><td class="ours num">1</td><td class="trade"><span class="con">−</span> Untuned; SymmCD's 5 is a candidate</td></tr>
+          <tr><th>Coordinates</th><td class="symmcd num">1</td><td class="ours num">1</td><td class="trade"><span class="same">=</span> Same weight</td></tr>
+          <tr><th>Species</th><td class="symmcd num"><strong>0.1</strong></td><td class="ours num">1</td><td class="trade"><span class="con">−</span> Untuned; SymmCD lowers it to 0.1</td></tr>
+          <tr><th>Site symmetry / Wyckoff</th><td class="symmcd num"><strong>10</strong></td><td class="ours num">1</td><td class="trade"><span class="con">−</span> Untuned; SymmCD raises it to 10</td></tr>
+          <tr><th>Space group</th><td class="symmcd">not generated</td><td class="ours num">1</td><td class="trade"><span class="pro">+</span> Space group is learned<br><span class="con">−</span> One more term to balance</td></tr>
+          <tr><th>Site count</th><td class="symmcd">not generated</td><td class="ours num">1</td><td class="trade"><span class="pro">+</span> Site count is learned<br><span class="con">−</span> One more term to balance</td></tr>
+          <tr><th>Row weight</th><td class="symmcd">none</td><td class="ours">per row (DFT vs ML, confidence)</td><td class="trade"><span class="pro">+</span> Trusts DFT labels more than ML labels<br><span class="con">−</span> Weights are a heuristic</td></tr>
+        </tbody>
+      </table></div>
+      <p class="note">SymmCD's weights were tuned on MP-20. Ours are untuned defaults in <code>configs/train</code>. Its very low species weight and high symmetry weight are worth testing once training runs exist.</p>
+    </div>
+
+    <div class="block">
+      <h3>B5 · Sampling</h3>
+      <div class="tw"><table class="has-trade">
+        <thead><tr><th></th><th class="symmcd">SymmCD</th><th class="ours">Ours</th><th class="trade">Ours: advantage / disadvantage</th></tr></thead>
+        <tbody>
+          <tr><th>Steps</th><td class="symmcd num">1,000</td><td class="ours num">500</td><td class="trade"><span class="pro">+</span> Half the steps<br><span class="con">−</span> May need more if sample quality lags (tune on validation)</td></tr>
+          <tr><th>Coordinate sampler</th><td class="symmcd"><strong>Predictor–corrector</strong> (Langevin corrector + reverse SDE), 2 network calls per step</td><td class="ours"><strong>Predictor–corrector</strong> as well (corrector step size in config; 0 turns it off)</td><td class="trade"><span class="same">=</span> Same approach as SymmCD</td></tr>
+          <tr><th>Lattice</th><td class="symmcd">Ancestral DDPM</td><td class="ours">DDIM (deterministic)</td><td class="trade"><span class="pro">+</span> Deterministic and stable<br><span class="con">−</span> Less lattice variety than ancestral sampling</td></tr>
+          <tr><th>Discrete</th><td class="symmcd">Posterior sampling q(zₛ | zₜ, x̂₀)</td><td class="ours">Unmasking on a schedule: every Wyckoff token decided by t = 0.3, each species one step after its Wyckoff token; atom budget and fixed-point rules applied to each choice</td><td class="trade"><span class="pro">+</span> Finishes early; atom budget and fixed-point rules on every choice<br><span class="con">−</span> No resampling of revealed tokens</td></tr>
+          <tr><th>Guidance</th><td class="symmcd">None</td><td class="ours">Classifier-free, w ≈ 2–3 for the denoiser; separate strength (default 1) for space group and site count so symmetry stays diverse</td><td class="trade"><span class="pro">+</span> Steers samples toward the request, with a tunable strength<br><span class="con">−</span> Doubles the cost; high w reduces diversity</td></tr>
+          <tr><th>Network calls per sample</th><td class="symmcd num">~2,000</td><td class="ours num">~1,000 (~2,000 with guidance; both guidance passes share one graph)</td><td class="trade"><span class="pro">+</span> Similar total to SymmCD without guidance<br><span class="con">−</span> Doubles with guidance, and each call has a larger graph</td></tr>
+        </tbody>
+      </table></div>
+    </div>
+
+    <div class="block">
+      <h3>B6 · Conditioning and training</h3>
+      <div class="tw"><table class="has-trade">
+        <thead><tr><th></th><th class="symmcd">SymmCD</th><th class="ours">Ours</th><th class="trade">Ours: advantage / disadvantage</th></tr></thead>
+        <tbody>
+          <tr><th>Conditions</th><td class="symmcd">Space group (and composition via <code>scripts/sample.py --formula</code>)</td><td class="ours">Ion, voltage, capacity, e_hull, ΔV, source; classifier-free guidance</td><td class="trade"><span class="pro">+</span> Targets the electrochemistry directly<br><span class="con">−</span> Needs labels; only ~25k cathode rows</td></tr>
+          <tr><th>Optimiser</th><td class="symmcd">Adam 1e-3, ReduceLROnPlateau (×0.6, patience 30, min 1e-6)</td><td class="ours">AdamW, cosine with warmup</td><td class="trade"><span class="pro">+</span> Warmup + cosine is standard for large models<br><span class="con">−</span> Not tuned yet</td></tr>
+          <tr><th>Stabilisation</th><td class="symmcd">Gradient clip by value 0.5; no EMA in config</td><td class="ours">Gradient-norm clip 1.0, EMA 0.999, bf16</td><td class="trade"><span class="pro">+</span> EMA and bf16<br><span class="con">−</span> bf16 needs float32 for some parts (handled)</td></tr>
+          <tr><th>Length</th><td class="symmcd num">2,000 epochs (MP-20)</td><td class="ours num">300k + 50k steps</td><td class="trade"><span class="pro">+</span> Fine-tuning reuses pretraining<br><span class="con">−</span> Long compute</td></tr>
+          <tr><th>Data</th><td class="symmcd">MP-20 (~45k), MPTS-52, Carbon-24</td><td class="ours">LeMat + Energy-GNoME, two regimes</td><td class="trade"><span class="pro">+</span> Much more data, including cathode-specific rows<br><span class="con">−</span> Label noise from the ML source</td></tr>
+        </tbody>
+      </table></div>
+    </div>
+  </section>
+
+  <!-- ============================ PART C ============================ -->
+  <section class="part" id="summary">
+    <div class="part-head">
+      <span class="eyebrow">Part C</span>
+      <h2>Summary</h2>
+    </div>
+
+    <div class="block">
+      <div class="tw"><table>
+        <thead><tr><th>Concept</th><th class="cdvae">CDVAE</th><th class="symmcd">SymmCD</th><th class="ours">Ours</th></tr></thead>
+        <tbody>
+          <tr><th>Framework</th><td class="cdvae">VAE + NCSN decoder</td><td class="symmcd">Joint diffusion</td><td class="ours">Joint diffusion</td></tr>
+          <tr><th>Unit generated</th><td class="cdvae">Full P1 cell</td><td class="symmcd">Asymmetric unit</td><td class="ours">Asymmetric unit</td></tr>
+          <tr><th>Coordinates</th><td class="cdvae">Cartesian annealed Langevin</td><td class="symmcd">Wrapped VE, fractional</td><td class="ours">Wrapped VE, fractional, Wyckoff-projected, unit-scale target</td></tr>
+          <tr><th>Lattice</th><td class="cdvae">One-shot MLP</td><td class="symmcd">DDPM on k-vector</td><td class="ours">DDPM on k-vector</td></tr>
+          <tr><th>Atom types</th><td class="cdvae">Continuous noise on composition</td><td class="symmcd">D3PM marginal</td><td class="ours">Masked diffusion</td></tr>
+          <tr><th>Space group</th><td class="cdvae">none</td><td class="symmcd">Sampled from data</td><td class="ours">Sampled from a learned conditional classifier</td></tr>
+          <tr><th>Number of sites</th><td class="cdvae">Predicted from z</td><td class="symmcd">Sampled from data</td><td class="ours">Conditional head + atom budget</td></tr>
+          <tr><th>Network</th><td class="cdvae">GemNet-T, equivariant</td><td class="symmcd">CSPNet 8×1024, fully connected</td><td class="ours">MPNN 8×1024, full periodic radius graph over symmetry copies</td></tr>
+          <tr><th>Graph completeness</th><td class="cdvae">Radius 7 Å, capped at 20 neighbours</td><td class="symmcd">Asymmetric-unit sites only</td><td class="ours">Every neighbour within 6 Å</td></tr>
+          <tr><th>Conditioning</th><td class="cdvae">Latent optimisation</td><td class="symmcd">None (space group only)</td><td class="ours">FiLM + classifier-free guidance on electrochemistry</td></tr>
+          <tr><th>Sampler</th><td class="cdvae num">5,000 Langevin steps</td><td class="symmcd num">1,000 predictor–corrector steps</td><td class="ours num">500 predictor–corrector steps</td></tr>
+          <tr><th>Training extras</th><td class="cdvae">Teacher forcing, KL</td><td class="symmcd">none</td><td class="ours">EMA, warmup + cosine, row weights, two regimes</td></tr>
+        </tbody>
+      </table></div>
+    </div>
+
+    <div class="verdicts">
+      <div class="verdict">
+        <span class="pill good">Where ours is different</span>
+        <ol>
+          <li><strong>Property conditioning</strong> (ion, V, Q) with classifier-free guidance, including on the space group itself. Neither baseline does this.</li>
+          <li><strong>Exact Wyckoff projection</strong> throughout diffusion, instead of SymmCD's final snapping.</li>
+          <li><strong>Complete periodic neighbour graph</strong>: every copy of every site within 6 Å, under all symmetry operations and lattice translations, with no neighbour cap. SymmCD sees only other asymmetric-unit sites; CDVAE caps at 20 neighbours.</li>
+          <li><strong>Two-source training</strong> (DFT and ML labels) with source tags, row weights and a pretrain → fine-tune schedule.</li>
+          <li><strong>Constrained discrete sampling</strong>: an atom budget on every Wyckoff choice, no two atoms on one fixed point, species chosen after (and conditioned on) the Wyckoff position, and the working ion guaranteed.</li>
+        </ol>
+      </div>
+      <div class="verdict">
+        <span class="pill warn">Where the baselines are stronger</span>
+        <ol>
+          <li>SymmCD's site-symmetry encoding generalises across space groups; our per-group Wyckoff tokens are sparse for rare groups.</li>
+          <li>SymmCD's loss weights are tuned; ours are untuned defaults.</li>
+          <li>CDVAE's GemNet uses bond angles explicitly; ours sees them only indirectly.</li>
+          <li>Training cost: at the same 8×1024 width, our graph has roughly 10× more edges than SymmCD's, so each step costs several times more and needs a large GPU (80 GB recommended).</li>
+          <li>Both baselines have published results; ours is untrained.</li>
+        </ol>
+      </div>
+    </div>
+
+    <div class="block">
+      <h3>Ablations that turn design claims into results</h3>
+      <div class="tw"><table>
+        <thead><tr><th>Variable</th><th>Our choice</th><th>Compare against</th></tr></thead>
+        <tbody>
+          <tr><th>Symmetry on coordinates</th><td>Wyckoff projection during diffusion</td><td>SymmCD-style snapping after sampling</td></tr>
+          <tr><th>Discrete noise</th><td>Masked (absorbing)</td><td>Marginal D3PM</td></tr>
+          <tr><th>Space group</th><td>Generated by the model</td><td>Sampled from the data</td></tr>
+          <tr><th>Sampler</th><td>Predictor–corrector</td><td>Predictor only (corrector step size 0)</td></tr>
+          <tr><th>Site count</th><td>Conditional head + atom budget</td><td>Sampled from the data, as SymmCD does</td></tr>
+          <tr><th>Graph</th><td>Complete periodic radius graph over symmetry copies</td><td>Fully connected over asymmetric-unit sites (<code>fc</code>), at the same 8×1024 size</td></tr>
+          <tr><th>Conditioning</th><td>Conditional + guidance</td><td>Unconditional + the same ranking (the key baseline, CLAUDE.md §8)</td></tr>
+        </tbody>
+      </table></div>
+    </div>
+
+    <footer>Sources: <code>external/baselines/cdvae</code> at f857f59, <code>external/baselines/symmcd</code> at 56c2166, and this repository's <code>src/model/</code>, <code>src/train/</code> and <code>configs/</code>. Figures are configuration values, not measured performance.</footer>
+  </section>
+</main>

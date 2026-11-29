@@ -66,25 +66,29 @@ def evaluate_loss(model, loader, tcfg, dev, max_batches: int) -> float:
     return tot / max(n, 1)
 
 
-def structural_validity(model, n: int, steps: int, dev: str, min_dist: float) -> dict:
-    """Unconditional samples -> fraction decodable, fraction with min dist >= min_dist, charge balanced."""
+def structural_validity(model, n: int, steps: int, dev: str, min_dist: float, max_primitive_atoms: int,
+                        lattice_cfg) -> dict:
+    """Unconditional samples -> fraction decodable, with a sane lattice, with min dist >= min_dist, charge balanced."""
+    from src.infer.screen import lattice_check
     from src.model.symmcd.dataset import COND_FIELDS
 
     model.eval()
     cv = torch.zeros(n, len(COND_FIELDS))
     cp = torch.zeros(n, len(COND_FIELDS), dtype=torch.bool)
-    samples = model.sample(n, cv, cp, steps=steps, guidance=0.0)
+    samples = model.sample(n, cv, cp, steps=steps, guidance=0.0, max_primitive_atoms=max_primitive_atoms)
     model.train()
-    ok_dec = ok_geo = ok_cb = 0
+    ok_dec = ok_lat = ok_geo = ok_cb = 0
     for s in samples:
-        st = decode(s)
+        st = decode(s, max_primitive_atoms)
         if st is None:
             continue
         ok_dec += 1
+        ok_lat += lattice_check(st, lattice_cfg)[0]
         if min_interatomic_distance(st) >= min_dist:
             ok_geo += 1
             ok_cb += is_charge_balanced(st.composition)
-    return {"n": n, "decodable": ok_dec / n, "struct_valid": ok_geo / n, "valid_and_charge_balanced": ok_cb / n}
+    return {"n": n, "decodable": ok_dec / n, "lattice_sane_rate": ok_lat / n, "struct_valid": ok_geo / n,
+            "valid_and_charge_balanced": ok_cb / n}
 
 
 def train_loop(model, train_records, val_records, cfg, rcfg, ckpt_path, rep, use_cathode_conds: bool,
@@ -142,7 +146,7 @@ def train_loop(model, train_records, val_records, cfg, rcfg, ckpt_path, rep, use
     ema_model = copy.deepcopy(model)
     ema_model.load_state_dict(ema.state_dict(), strict=False)
     v = structural_validity(ema_model, int(tcfg.n_validity_samples), int(cfg.infer.sample_steps), dev,
-                            float(cfg.infer.screen.min_dist))
+                            float(cfg.infer.screen.min_dist), int(rcfg.max_nsites), cfg.infer.screen.lattice)
     rep.data[f"{name}_validity_check"] = v
     rep.note(f"{name} validity check (uncond, EMA): {v}")
     wb.finish()

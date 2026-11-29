@@ -197,17 +197,23 @@ class SymmetricCrystal:
 def featurize(lattice: np.ndarray, frac: np.ndarray, numbers: np.ndarray,
               symprec: float = 0.1, tol: float = 1e-3) -> SymmetricCrystal | None:
     """Structure -> SymmetricCrystal. Returns None if symmetry analysis is inconsistent."""
+    return featurize_with_reason(lattice, frac, numbers, symprec, tol)[0]
+
+
+def featurize_with_reason(lattice: np.ndarray, frac: np.ndarray, numbers: np.ndarray,
+                          symprec: float = 0.1, tol: float = 1e-3) -> tuple[SymmetricCrystal | None, str]:
+    """Like ``featurize`` but also returns why a structure was rejected ("ok" on success)."""
     cell = (np.asarray(lattice, float), np.asarray(frac, float), np.asarray(numbers, int))
     std = spglib.standardize_cell(cell, to_primitive=False, no_idealize=False, symprec=symprec)
     if std is None:
-        return None
+        return None, "spglib_standardize_failed"
     s_lat, s_frac, s_num = std
     ds = spglib.get_symmetry_dataset((s_lat, s_frac, s_num), symprec=1e-3)
     if ds is None:
-        return None
+        return None, "symmetry_not_confirmed"
     sg = int(ds.number)
     if int(ds.hall_number) != default_hall_numbers()[sg]:
-        return None
+        return None, "non_default_setting"
     from pymatgen.core import Lattice
 
     params = np.array(Lattice(s_lat).parameters, dtype=np.float64)
@@ -220,15 +226,22 @@ def featurize(lattice: np.ndarray, frac: np.ndarray, numbers: np.ndarray,
         p, idx, off = canonical_site(x, sg, tol)
         mult = len(orbit(p, sg, tol))
         if mult != int(np.sum(ds.equivalent_atoms == r)):
-            return None
+            return None, "orbit_size_mismatch"
         total += mult
         species.append(int(s_num[r]))
         coords.append(p)
         keys.append(WyckoffKey(sg, str(ds.wyckoffs[r]), idx, off))
     if total != len(s_num):
-        return None
+        return None, "orbits_do_not_rebuild_cell"
     return SymmetricCrystal(sg=sg, params=params, species=np.array(species), frac=np.array(coords),
-                            wyckoff=keys, n_conv_sites=total)
+                            wyckoff=keys, n_conv_sites=total), "ok"
+
+
+@lru_cache(maxsize=None)
+def centering_count(sg: int) -> int:
+    """Lattice points per conventional cell (1 P, 2 C/I, 3 R on hexagonal axes, 4 F) = conv / primitive atoms."""
+    R, _ = sg_ops(sg)
+    return int(sum(np.array_equal(r, np.eye(3, dtype=r.dtype)) for r in R))
 
 
 def expand(sg: int, params: np.ndarray, species, frac, tol: float = 1e-3):
