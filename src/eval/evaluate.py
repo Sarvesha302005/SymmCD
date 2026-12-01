@@ -76,7 +76,10 @@ def run(cfg, paths, rep) -> None:
     rep.count("eval_requests", len(reqs))
     rep.note(f"requests taken from split '{used_split}'")
 
-    cond_model, cond_tok = load_generator(cfg, paths, ckpt=str(paths.ckpt_b))
+    # infer.ckpt (default ckpt/symmcd_B.pt) so e.g. ckpt/symmcd_B_best.pt can be evaluated
+    cond_ckpt = paths.root / cfg.infer.ckpt
+    rep.note(f"conditional model: {cond_ckpt}")
+    cond_model, cond_tok = load_generator(cfg, paths, ckpt=str(cond_ckpt))
     base_model, base_tok, base_w = baseline_generator(cfg, paths, cond_model, cond_tok)
     methods = {"conditional": (cond_model, cond_tok, float(ecfg.guidance)),
                f"baseline_{ecfg.baseline}": (base_model, base_tok, base_w)}

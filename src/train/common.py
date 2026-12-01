@@ -188,6 +188,12 @@ def train_loop(model, train_records, val_records, cfg, rcfg, ckpt_path, rep, use
     vl = make_loader(val_records, cfg, use_cathode_conds, False, int(rcfg.batch_size)) if val_records else None
     opt = torch.optim.AdamW(model.parameters(), lr=float(rcfg.lr), weight_decay=float(tcfg.weight_decay))
     total = int(rcfg.max_steps)
+    # at least ~10 validations and resume points per run: a short fine-tune (e.g. 1,000 steps) with
+    # val_every 2,000 would otherwise validate only at the end (best = last, no early stop, no resume)
+    val_every = max(1, min(int(tcfg.val_every), total // 10))
+    ckpt_every = max(1, min(int(tcfg.ckpt_every), total // 10))
+    if (val_every, ckpt_every) != (int(tcfg.val_every), int(tcfg.ckpt_every)):
+        log.info("%s: %d steps -> validating every %d and saving every %d steps", name, total, val_every, ckpt_every)
     sched = torch.optim.lr_scheduler.LambdaLR(
         opt, lambda s: cosine_with_warmup(s, int(rcfg.warmup_steps), total, float(tcfg.min_lr_ratio)))
     decay = rcfg.get("ema_decay", None)
@@ -240,7 +246,7 @@ def train_loop(model, train_records, val_records, cfg, rcfg, ckpt_path, rep, use
                          float(gn), sched.get_last_lr()[0], " ".join(f"{k}={v:.3f}" for k, v in stats.items()),
                          time.time() - t0)
                 wb.log({"loss": float(loss), "grad_norm": float(gn), **stats}, step=step)
-            if vl is not None and (step % int(tcfg.val_every) == 0 or step == total):
+            if vl is not None and (step % val_every == 0 or step == total):
                 if eval_model is not None:     # judge the weights that are actually used for sampling
                     eval_model.load_state_dict(ema.state_dict(), strict=False)
                 vloss = evaluate_loss(eval_model or model, vl, tcfg, dev, int(tcfg.val_batches))
@@ -259,7 +265,7 @@ def train_loop(model, train_records, val_records, cfg, rcfg, ckpt_path, rep, use
                         rep.note(f"{name}: early stop at step {step} ({bad_evals} validations without improvement)")
                         log.info("%s: early stop at step %d", name, step)
                         stop = True
-            if step % int(tcfg.ckpt_every) == 0 or step == total or stop:
+            if step % ckpt_every == 0 or step == total or stop:
                 save_checkpoint(ckpt_path, model, ema.state_dict(), step, extra_ckpt)
                 if bool(lcfg.resume) and step < total and not stop:
                     _save_resume(resume_path, fingerprint, model, ema, opt, sched, scaler, step, best_val,

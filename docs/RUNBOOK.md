@@ -11,6 +11,37 @@ download → energy_check → clean → merge → voltage_mining → label → s
 Every stage skips itself when its outputs exist and its settings haven't changed, so rerunning
 a command is safe. It picks up after the last finished stage.
 
+## Training commands: `train.sh`
+
+One subcommand per task. `GPU=80|40|12` picks batch-size presets, `CKPT=` picks the model for
+tune/eval/generate, and `EXTRA=` adds overrides.
+
+| Command | Does | Needs |
+|---|---|---|
+| `bash train.sh check` | GPU, packages, which data/checkpoint files exist, stage plan | — |
+| `bash train.sh data` | stages 1–8 (download → counts) | network, many CPU cores |
+| `bash train.sh a` | Regime A pretraining from scratch | `master.parquet` |
+| `bash train.sh b` | Regime B fine-tune (early stop, best checkpoint) | `symmcd_A.pt`, features |
+| `bash train.sh enrich` | Regime A on stable crystals → `symmcd_A_enriched.pt` | `symmcd_A.pt`, features |
+| `bash train.sh b-enriched` | Regime B from the enriched Regime A | `symmcd_A_enriched.pt` |
+| `bash train.sh tune` | guidance × temperature on validation requests | `symmcd_B.pt` |
+| `bash train.sh eval-small` / `eval` | quick / full evaluation | `symmcd_A.pt`, `symmcd_B.pt` |
+| `bash train.sh generate Li 3.6 150` | top-5 CIFs for one request | `symmcd_B.pt` |
+| `bash train.sh all` | `a` → `b` → `eval-small` | `master.parquet` |
+
+Examples:
+
+```bash
+GPU=12 bash train.sh b                                   # Regime B on a 12 GB card
+GPU=12 bash train.sh enrich && GPU=12 bash train.sh b-enriched
+CKPT=ckpt/symmcd_B_best.pt bash train.sh eval-small      # evaluate the best-validation model
+EXTRA="train.b.ion_weights.Li=2.0" bash train.sh b       # upweight Li
+SMOKE=1 bash train.sh b                                  # test the command on fixtures first
+```
+
+Interrupted training resumes when you rerun the same command. Previous checkpoints and reports are
+copied to `archive/` before anything is replaced. Everything is logged to `reports/train_sh.log`.
+
 ## One file for everything: `run_all.sh`
 
 ```bash

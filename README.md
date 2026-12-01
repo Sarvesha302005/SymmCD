@@ -55,6 +55,15 @@ ION=Na VOLTAGE=3.0 CAPACITY=120 bash run_all.sh
 
 Per-stage commands, cloud setup and moving data between machines: **[docs/RUNBOOK.md](docs/RUNBOOK.md)**.
 
+**Training commands** in one script (`GPU=80|40|12` presets; `SMOKE=1` tests on fixtures):
+
+```bash
+bash train.sh check        # environment + which files exist
+bash train.sh a            # Regime A        bash train.sh b            # Regime B
+bash train.sh enrich       # stable-enriched Regime A, then: bash train.sh b-enriched
+bash train.sh tune         # guidance/temperature    bash train.sh eval-small | eval
+```
+
 **Improving a trained model** (details in the runbook, section 8):
 
 | Tool | What it does |
