@@ -55,6 +55,16 @@ ION=Na VOLTAGE=3.0 CAPACITY=120 bash run_all.sh
 
 Per-stage commands, cloud setup and moving data between machines: **[docs/RUNBOOK.md](docs/RUNBOOK.md)**.
 
+**Improving a trained model** (details in the runbook, section 8):
+
+| Tool | What it does |
+|---|---|
+| `python tune_inference.py` | grid over guidance and temperature on validation requests → `reports/tuning/<time>.md` |
+| `python enrich_regime_a.py` | continues Regime A on more stable crystals → a **new** `ckpt/symmcd_A_enriched.pt` |
+| `train.b.*` / `train.loop.*` options | Li and DFT upweighting, charge-balanced or stable-only fine-tune, EMA warm-up, best-val checkpoint, early stopping, resume |
+
+**Past results are kept:** before any stage reruns, its existing outputs are copied to `archive/<time>_<stage>/`.
+
 **Caching.** A stage is skipped when its outputs exist and its hash is unchanged. The hash covers the stage's config sub-tree plus the hashes of the stages before it, so changing `data.clean.*` reruns `clean` and every stage after it.
 
 ## Stages

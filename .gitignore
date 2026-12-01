@@ -5,6 +5,7 @@
 /outputs/
 /runs/
 /.stage_cache/
+/archive/
 *.parquet
 *.pt
 *.pkl

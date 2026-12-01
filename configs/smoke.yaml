@@ -41,6 +41,7 @@ train:
     n_validity_samples: 4
   a: {batch_size: 8, max_steps: 2, warmup_steps: 1}
   b: {batch_size: 4, max_steps: 2, warmup_steps: 1}
+  enrich: {batch_size: 8, max_steps: 2, warmup_steps: 1}
 
 infer:
   device: cpu
@@ -49,7 +50,7 @@ infer:
   sample_steps: 4
   require_all_checks: false
   mlip: {name: toy}
-  relax: {fmax: 0.5, steps: 5}
+  relax: {fmax: 0.5, steps: 5, energy_per_atom_range: null, volume_ratio_range: null}   # toy potential: no physical limits
   screen:
     # an untrained 2-step model yields junk; loosen tier 1 so relax/hull/delith code paths still execute
     min_dist: 0.0
@@ -71,3 +72,4 @@ eval:
   max_requests_per_ion: 1
   n_samples_per_request: 4
   fallback_splits: [val, train]
+  tune: {max_requests_per_ion: 1, n_samples_per_request: 2, guidance_grid: [1.0, 2.0], temperature_grid: [1.0]}

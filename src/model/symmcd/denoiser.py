@@ -76,13 +76,18 @@ def image_offsets(lat: torch.Tensor, cutoff: float, max_images: int) -> torch.Te
     The batch maximum is used per axis and capped at ``max_images`` (noisy lattices early in
     sampling can be nearly flat).
     """
+    out_dtype = lat.dtype
+    lat = lat.double()   # float32 overflows (volume = a^3) long before a cell is absurd enough to be rejected
     vol = torch.det(lat).abs()                                                # B
     cross = torch.stack([torch.linalg.cross(lat[:, 1], lat[:, 2]),
                          torch.linalg.cross(lat[:, 2], lat[:, 0]),
                          torch.linalg.cross(lat[:, 0], lat[:, 1])], 1)        # B,3,3
     h = vol[:, None] / cross.norm(dim=-1).clamp(min=1e-6)                      # B,3
-    m = torch.floor(cutoff / h.clamp(min=1e-6) + 0.5).amax(0).clamp(max=max_images).long().tolist()
-    rng = [torch.arange(-k, k + 1, device=lat.device, dtype=lat.dtype) for k in m]
+    n = torch.floor(cutoff / h.clamp(min=1e-6) + 0.5)
+    # a non-finite cell (one runaway sample) must not break the whole batch: give it the cap
+    n = torch.where(torch.isfinite(n), n, torch.full_like(n, float(max_images)))
+    m = n.amax(0).clamp(min=0, max=max_images).long().tolist()
+    rng = [torch.arange(-k, k + 1, device=lat.device, dtype=out_dtype) for k in m]
     return torch.cartesian_prod(*rng).reshape(-1, 3)
 
 

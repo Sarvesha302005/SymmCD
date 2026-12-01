@@ -154,9 +154,10 @@ wandb login
 python run_pipeline.py wandb.enabled=true --only train_a
 ```
 
-> **Interrupted training starts again from step 0.** Checkpoints are written every
-> `train.common.ckpt_every` steps, but there is no resume-from-checkpoint yet. Avoid preemptible
-> or spot instances for `train_a`, or ask for resume support to be added first.
+> **Interrupted training resumes.** Every `train.common.ckpt_every` steps the full training state
+> (weights, EMA, optimizer, LR schedule, step, RNG) is saved to `ckpt/<name>.resume.pt`. Rerun the
+> same command and training continues from there (`train.loop.resume: true`). The resume file is
+> used only if the run settings match, and it is deleted when training finishes.
 
 ### Evaluation
 
@@ -226,9 +227,70 @@ between the two. Use it to test the pipeline, not to train.
 Changing a setting reruns that stage and every stage after it. Every threshold and hyperparameter is
 in `configs/` (`data/`, `model/`, `train/`, `infer/`, `eval/`).
 
+### Past results are never overwritten
+
+Before a stage reruns (`--force`, a changed setting, a retry), its existing outputs are **copied**
+to `archive/<YYYYmmdd-HHMMSS>_<stage>/`, keeping their folder structure:
+`ckpt/symmcd_B.pt` → `archive/20261201-101411_train_b/ckpt/symmcd_B.pt`. Outputs produced earlier
+in the same run aren't archived again. Outputs larger than `archive.max_gb` (default 20 GB) are not
+copied, and a warning is logged. To restore an old version, copy it back from `archive/`.
+
 ---
 
-## 8. Disk and hardware summary
+## 8. Improving the model (no retraining of Regime A needed)
+
+Run these in order; each writes new files and leaves the previous ones in place.
+
+**1. Tune sampling on validation requests** (needs `ckpt/symmcd_B.pt`):
+
+```bash
+python tune_inference.py                                     # guidance 1.0–3.0 × temperature 0.8/1.0
+python tune_inference.py eval.tune.ions=[Li] --ckpt ckpt/symmcd_B_best.pt
+```
+
+Each run writes a new `reports/tuning/<time>.md`. Set the best values as `infer.guidance` and
+`infer.temperature`.
+
+**2. Fine-tune Regime B better.** The old `symmcd_B.pt` is archived automatically:
+
+```bash
+python run_pipeline.py train.b.ion_weights.Li=2.0 train.b.source_weights.lemat_dft=1.5 --only train_b
+```
+
+| Option | Effect |
+|---|---|
+| `train.loop.ema_warmup: true` (default) | the saved EMA weights reflect the fine-tune (before: ~37% Regime A after 1,000 steps) |
+| `train.loop.val_on_ema` / `save_best` (default on) | `ckpt/symmcd_B_best.pt` = lowest validation loss of the weights used for sampling |
+| `train.loop.early_stop_patience: 3` | stop after 3 validations without improvement |
+| `train.b.ion_weights.Li=2.0` | upweight the main ion |
+| `train.b.source_weights.lemat_dft=1.5` | trust mined DFT voltages more than ML labels |
+| `train.b.require_charge_balanced=true` | fine-tune on charge-balanced cathodes only |
+| `train.b.max_e_hull=0.1` | fine-tune on more stable cathodes only |
+| `infer.ckpt=ckpt/symmcd_B_best.pt` | generate / evaluate with the best-validation checkpoint |
+
+**3. Enrich Regime A for stability** (raises S.U.N.). This continues from `ckpt/symmcd_A.pt`, which it
+only reads, and writes `ckpt/symmcd_A_enriched.pt`:
+
+```bash
+python enrich_regime_a.py                                          # hull <= 0.1 eV/atom, 40k steps
+python enrich_regime_a.py train.enrich.batch_size=16 train.enrich.max_steps=80000      # 12 GB GPU
+python enrich_regime_a.py train.enrich.require_charge_balanced=true
+python run_pipeline.py train.b.init_ckpt=ckpt/symmcd_A_enriched.pt --only train_b    # then Regime B from it
+```
+
+**4. Re-evaluate.** `eval.md` now also has a **paired comparison** (same requests: wins/losses,
+sign-test p, bootstrap CI), the **voltage error over all relaxed candidates**, the median error, and
+the number of rejected unphysical results. The gate uses `eval.n_gate_samples` (1,000 by default).
+
+**Screening safety (on by default):** relaxations with absurd energies (`infer.relax.energy_per_atom_range`)
+or a collapsed or blown-up cell (`volume_ratio_range`) are rejected. E_hull far below the hull
+(`infer.screen.min_e_hull`) is no longer counted as stable, and voltages outside
+`infer.screen.voltage_range` are rejected. These had let 10⁶–10¹⁴ V results through.
+`infer.mlip.dtype=float32` makes MACE faster and lighter.
+
+---
+
+## 9. Disk and hardware summary
 
 | Item | Size or need |
 |---|---|

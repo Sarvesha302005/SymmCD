@@ -34,6 +34,22 @@ from src.model.symmcd.vocab import N_SPECIES, SPECIES_MASK, SPECIES_NULL, WY_MAS
 
 NEG = -1e9
 BIG = 1 << 30
+Z0_CLIP = 5.0   # bound on the predicted clean lattice (standardized k units)
+
+
+def ddim_lattice_step(z: torch.Tensor, eps: torch.Tensor, ab_t: torch.Tensor, ab_s: torch.Tensor) -> torch.Tensor:
+    """One deterministic DDIM step on the standardized lattice, t -> s (ab = alpha_bar).
+
+    The predicted clean lattice is clipped, and the noise is then RECOMPUTED from that clipped
+    estimate (as in standard "clip x0" DDIM). Re-using the raw network noise instead lets an
+    out-of-range prediction become the next input and grow every step (|z| ~ 27 -> 123 in four
+    steps), until the cell overflows to 1e26 Å and graph construction fails.
+    """
+    sq_t, sq1_t = ab_t.sqrt(), (1 - ab_t).sqrt().clamp(min=1e-6)
+    eps = torch.nan_to_num(eps, nan=0.0, posinf=0.0, neginf=0.0)
+    z0 =((z - sq1_t * eps) / sq_t).clamp(-Z0_CLIP, Z0_CLIP)
+    eps = (z - sq_t * z0) / sq1_t
+    return ab_s.sqrt() * z0 + (1 - ab_s).sqrt() * eps
 
 
 class SymmCD(nn.Module):
@@ -310,8 +326,7 @@ class SymmCD(nn.Module):
             ab_t = self.lat_sched.alpha_bar(tt)[:, None]
             ab_s = self.lat_sched.alpha_bar(torch.full_like(tt, s))[:, None] if not last else torch.ones_like(ab_t)
             eps = out["lattice"].float() * self.tab_free[sg]
-            z0 = ((z - (1 - ab_t).sqrt() * eps) / ab_t.sqrt()).clamp(-5, 5)
-            z = project_z(ab_s.sqrt() * z0 + (1 - ab_s).sqrt() * eps, sg, self.lat_mean, self.lat_std, self.tabs)
+            z = project_z(ddim_lattice_step(z, eps, ab_t, ab_s), sg, self.lat_mean, self.lat_std, self.tabs)
 
             # tokens (a): species of sites whose Wyckoff token was fixed on an earlier step
             sp = self._reveal_species(sp, wy, out["species"], real, ion_tok, temperature, generator)

@@ -28,16 +28,32 @@ def resolve_mlip_name(icfg, paths) -> str:
         return icfg.mlip.fallback
 
 
+def get_calculator(name: str, device: str = "cpu", model_id: str | None = None, dtype: str = "float64"):
+    """Build (once) the MLIP calculator.
+
+    MACE sets torch's GLOBAL default dtype to ``dtype`` when it loads. The diffusion model shares the
+    process and is float32, so the previous default is restored afterwards; otherwise the next
+    sampling call can create float64 tensors and fail with a dtype mismatch.
+    """
+    import torch
+
+    prev = torch.get_default_dtype()
+    try:
+        return _get_calculator(name, device, model_id, dtype)
+    finally:
+        torch.set_default_dtype(prev)
+
+
 @lru_cache(maxsize=4)
-def get_calculator(name: str, device: str = "cpu", model_id: str | None = None):
+def _get_calculator(name: str, device: str, model_id: str | None, dtype: str):
     if name == "mace_mp":
         from mace.calculators import mace_mp
 
-        return mace_mp(model=model_id or "medium", device=device, default_dtype="float64")
+        return mace_mp(model=model_id or "medium", device=device, default_dtype=dtype)
     if name == "mace_omat":
         from mace.calculators import mace_mp
 
-        return mace_mp(model=model_id or "medium-omat-0", device=device, default_dtype="float64")
+        return mace_mp(model=model_id or "medium-omat-0", device=device, default_dtype=dtype)
     if name in ("orb_conserv_inf", "orb_direct_20"):
         from orb_models.forcefield import pretrained
         from orb_models.forcefield.calculator import ORBCalculator
@@ -53,6 +69,36 @@ def get_calculator(name: str, device: str = "cpu", model_id: str | None = None):
 
         return MorsePotential(epsilon=0.3, r0=2.2, rho0=4.0, rcut1=4.0, rcut2=5.0)
     raise ValueError(f"unknown MLIP backend {name}")
+
+
+def physical_relaxation(s0, s1, energy: float, rcfg) -> str:
+    """'ok', or why a finished relaxation is not physical and must not be used.
+
+    Exploded relaxations (NaN forces, a cell that collapses or blows up) can still return a finite
+    energy; their energies then give nonsense hulls and voltages.
+    """
+    if s1 is None or energy is None or not np.isfinite(energy):
+        return "relax_failed"
+    lo_e, hi_e = rcfg.get("energy_per_atom_range", None) or (-np.inf, np.inf)
+    epa = energy / max(len(s1), 1)
+    if not lo_e <= epa <= hi_e:
+        return "relax_energy_unphysical"
+    if not (np.all(np.isfinite(s1.lattice.matrix)) and np.all(np.isfinite(s1.cart_coords))):
+        return "relax_failed"
+    lo_v, hi_v = rcfg.get("volume_ratio_range", None) or (0.0, np.inf)
+    ratio = s1.volume / max(s0.volume, 1e-9)
+    if not lo_v <= ratio <= hi_v:
+        return "relax_volume_unphysical"
+    return "ok"
+
+
+def relax_checked(structure, calc, rcfg):
+    """relax() + physical_relaxation(). Returns (structure, energy, converged, reason)."""
+    s1, e, conv = relax(structure, calc, rcfg.fmax, rcfg.steps)
+    why = physical_relaxation(structure, s1, e, rcfg)
+    if why == "ok" and bool(rcfg.get("require_converged", False)) and not conv:
+        why = "relax_not_converged"
+    return (s1, e, conv, why) if why == "ok" else (None, None, conv, why)
 
 
 def relax(structure, calc, fmax: float, steps: int, relax_cell: bool = True):

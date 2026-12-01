@@ -11,3 +11,11 @@ eval:
   hit_tol: 0.2                 # V
   voltage_bin_width: 0.5       # V
   main_ion: Li
+  # tune_inference.py: grid over sampling settings on VALIDATION requests (not a pipeline stage)
+  tune:
+    split: val
+    ions: null                 # e.g. [Li]; null = all ions
+    max_requests_per_ion: 5
+    n_samples_per_request: 500
+    guidance_grid: [1.0, 1.5, 2.0, 2.5, 3.0]
+    temperature_grid: [0.8, 1.0]

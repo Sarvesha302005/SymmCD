@@ -22,7 +22,13 @@ infer:
     fallback: mace_mp
     device: cpu
     model_id: null
-  relax: {fmax: 0.05, steps: 300}
+    dtype: float64             # float32 is ~2x faster and lighter on GPU, slightly less precise
+  relax:
+    fmax: 0.05
+    steps: 300
+    require_converged: false   # true: drop relaxations that hit `steps` before fmax
+    energy_per_atom_range: [-20.0, 5.0]   # eV/atom outside this = exploded relaxation (rejected)
+    volume_ratio_range: [0.5, 2.0]        # relaxed/initial volume outside this = collapsed or blown-up cell
   ion_metal_refs:              # ase.build.bulk args for the ion-metal reference
     Li: {crystal: bcc, a: 3.44}
     Na: {crystal: bcc, a: 4.23}
@@ -50,6 +56,8 @@ infer:
     matcher: {ltol: 0.2, stol: 0.3, angle_tol: 5.0}
     max_relax: 200             # MLIP budget per request
     max_e_hull: 0.03           # discharged, eV/atom
+    min_e_hull: -0.2           # far below the hull = failed energy, not "very stable" (applies to both states)
+    voltage_range: [0.0, 8.0]  # V; outside = unphysical (exploded energies gave 1e10 V)
     max_e_hull_charged: 0.1    # eV/atom
     max_delta_vol: 0.05        # ratio
     min_path_dim: 2

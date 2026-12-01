@@ -25,6 +25,8 @@ class Stage:
     config_keys: list[str]
     description: str
     deps: list[str] = field(default_factory=list)
+    # files the stage may write besides its outputs (not required to exist); archived before a rerun
+    extras: Callable[[Paths], list[Path]] = lambda p: []
 
     def func(self):
         mod, fn = self.target.split(":")
@@ -32,6 +34,11 @@ class Stage:
 
 
 COMMON = ["seed", "data.source_mode"]
+
+
+def best_ckpt(path: Path) -> Path:
+    """Best-validation-loss checkpoint written next to ``path`` (e.g. symmcd_B_best.pt)."""
+    return path.with_name(f"{path.stem}_best{path.suffix}")
 
 STAGES: list[Stage] = [
     Stage("download", "src.data.ingest:run",
@@ -78,17 +85,19 @@ STAGES: list[Stage] = [
           lambda p: [p.ckpt_a, p.features],
           COMMON + ["model", "train.common", "train.a", "data.featurize"],
           "Regime A: SymmCD pretraining from scratch on nsites <= 20",
-          deps=["counts"]),
+          deps=["counts"], extras=lambda p: [best_ckpt(p.ckpt_a)]),
     Stage("train_b", "src.train.regime_b:run",
           lambda p: [p.ckpt_b],
-          COMMON + ["model", "train.common", "train.b"],
+          # train.loop (EMA warm-up, resume, best checkpoint, early stopping) is hashed for B only, so
+          # adding those options never forces a days-long Regime A rerun
+          COMMON + ["model", "train.common", "train.b", "train.loop"],
           "Regime B: conditional fine-tuning on cathode rows",
-          deps=["train_a"]),
+          deps=["train_a"], extras=lambda p: [best_ckpt(p.ckpt_b)]),
     Stage("evaluate", "src.eval.evaluate:run",
           lambda p: [p.reports / "eval.md", p.reports / "eval.json"],
           COMMON + ["eval", "infer"],
           "Held-out evaluation vs unconditional baseline + same ranking",
-          deps=["train_b"]),
+          deps=["train_b"], extras=lambda p: [p.reports / "eval_requests.csv"]),
 ]
 
 STAGE_NAMES = [s.name for s in STAGES]

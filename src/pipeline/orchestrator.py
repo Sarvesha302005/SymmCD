@@ -5,6 +5,7 @@ import time
 
 from omegaconf import OmegaConf
 
+from src.pipeline.archive import archive_from_cfg
 from src.pipeline.stages import BY_NAME, STAGE_NAMES, STAGES, StageCache, outputs_exist, stage_hash
 from src.utils.chem import seed_everything
 from src.utils.logging import StageReport, get_logger, setup_logging
@@ -69,6 +70,7 @@ def run(cfg, selected: list[str], force: set[str], dry_run: bool = False) -> int
 
     seed_everything(int(cfg.seed))
     cache = StageCache(paths)
+    written: set[str] = set()      # produced earlier in THIS run (e.g. master.parquet by label, then split)
     for r in rows:
         if r["action"] != "run":
             log.info("[%s] skipped (outputs exist, config hash %s)", r["stage"], r["hash"])
@@ -77,7 +79,12 @@ def run(cfg, selected: list[str], force: set[str], dry_run: bool = False) -> int
         log.info("=" * 60)
         log.info("[%s] START  %s", st.name, st.description)
         t0 = time.time()
+        targets = [*st.outputs(paths), *st.extras(paths), paths.reports / f"stage_{st.name}.json"]
+        archived = archive_from_cfg([p for p in targets if str(p) not in written], paths.root, st.name, cfg)
+        written.update(str(p) for p in targets)
         rep = StageReport(st.name, paths.reports)
+        if archived:
+            rep.note(f"previous outputs archived to {archived}")
         st.func()(cfg, paths, rep)
         rep.save()
         cache.store(st.name, r["hash"], {"seconds": round(time.time() - t0, 2)})

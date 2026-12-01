@@ -69,6 +69,9 @@ def decode_with_reason(sample: dict, max_primitive_atoms: int | None = None):
     """
     if len(sample["species"]) == 0:
         return None, "empty"
+    if not (np.all(np.isfinite(np.asarray(sample["params"], dtype=float)))
+            and np.all(np.isfinite(np.asarray(sample["frac"], dtype=float)))):
+        return None, "degenerate_cell"
     try:
         s = to_structure(sample["sg"], sample["params"], sample["species"], sample["frac"])
     except Exception:

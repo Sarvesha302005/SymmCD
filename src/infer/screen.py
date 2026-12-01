@@ -12,7 +12,8 @@ import numpy as np
 from src.data.io import read_columns, read_table
 from src.infer.delith import ewald_orderings, redox_accessible_count
 from src.infer.hull import HullReference
-from src.infer.mlip import get_calculator, ion_metal_energy_per_atom, relax
+from src.infer.mlip import get_calculator, ion_metal_energy_per_atom, relax_checked
+from src.infer.rank import physical_voltage
 from src.infer.rank import acceptance_flags
 from src.infer.softbv import path_dimension
 from src.utils.chem import (average_voltage, gravimetric_capacity, is_charge_balanced, min_interatomic_distance,
@@ -123,7 +124,8 @@ class Screener:
     @property
     def calc(self):
         if self._calc is None:
-            self._calc = get_calculator(self.mlip_name, self.icfg.mlip.device, self.icfg.mlip.model_id)
+            self._calc = get_calculator(self.mlip_name, self.icfg.mlip.device, self.icfg.mlip.model_id,
+                                        str(self.icfg.mlip.get("dtype", "float64")))
         return self._calc
 
     def mu(self, ion: str) -> float:
@@ -148,7 +150,7 @@ class Screener:
                          "nsites": len(s) if s is not None else 0, "valid": ok, "tier1_reason": why,
                          "unique": False, "novel": False, "stable": False, "charged_stable": False, "usable": False,
                          "e_hull": None, "e_hull_charged": None, "voltage": None, "capacity": None,
-                         "delta_vol": None, "path_dim": None, "n_removed": 0})
+                         "delta_vol": None, "path_dim": None, "n_removed": 0, "unphysical": False})
         valid = [r["structure"] if r["valid"] else None for r in recs]
         for r, u in zip(recs, unique_mask(valid, self.matcher)):
             r["unique"] = bool(u)
@@ -167,9 +169,10 @@ class Screener:
 
     def _relax_and_measure(self, r: dict, ion: str, z: int, request: dict) -> None:
         rcfg = self.icfg.relax
-        s_d, e_d, _ = relax(r["structure"], self.calc, rcfg.fmax, rcfg.steps)
+        s_d, e_d, _, why = relax_checked(r["structure"], self.calc, rcfg)
         if s_d is None:
-            r["tier1_reason"] = "relax_failed"
+            r["tier1_reason"] = why
+            r["unphysical"] = why != "relax_failed"
             return
         r["relaxed"] = s_d
         r["e_hull"] = self._hull(s_d, e_d)
@@ -183,7 +186,7 @@ class Screener:
         best = None
         for s_c in ewald_orderings(s_d, ion, k, z, dict(self.icfg.delith.redox_max_ox),
                                    int(self.scfg.n_orderings), int(self.scfg.max_enum_orderings), int(self.cfg.seed)):
-            rs, e, _ = relax(s_c, self.calc, rcfg.fmax, rcfg.steps)
+            rs, e, _, _why = relax_checked(s_c, self.calc, rcfg)
             if rs is not None and (best is None or e < best[1]):
                 best = (rs, e)
         if best is None:
@@ -192,6 +195,9 @@ class Screener:
         r["charged"] = s_c
         r["e_hull_charged"] = self._hull(s_c, e_c)
         r["voltage"] = average_voltage(e_d, e_c, k, self.mu(ion), z)
+        if not physical_voltage(r["voltage"], self.scfg):
+            r["tier1_reason"] = "voltage_unphysical"
+            r["unphysical"] = True
         r["capacity"] = gravimetric_capacity(k, z, s_d.composition.weight)
         r["delta_vol"] = volume_change(s_d.volume, s_c.volume)
         r["path_dim"] = path_dimension(s_d, ion, z, self.icfg.softbv)
@@ -202,7 +208,8 @@ def records_table(recs: list[dict]):
     import pandas as pd
 
     cols = ["idx", "formula", "nsites", "valid", "tier1_reason", "unique", "novel", "stable", "charged_stable",
-            "usable", "e_hull", "e_hull_charged", "voltage", "capacity", "delta_vol", "path_dim", "n_removed"]
+            "usable", "e_hull", "e_hull_charged", "voltage", "capacity", "delta_vol", "path_dim", "n_removed",
+            "unphysical"]
     return pd.DataFrame([{c: r.get(c) for c in cols} for r in recs], columns=cols)
 
 

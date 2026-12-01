@@ -14,7 +14,8 @@ import pandas as pd
 
 from src.data.io import read_columns
 from src.eval.baselines import baseline_generator
-from src.eval.metrics import conditioning_beats_baseline, sg_entropy, summarize_requests, usable_hits
+from src.eval.metrics import (conditioning_beats_baseline, paired_comparison, relaxed_voltage_stats, sg_entropy,
+                              summarize_requests, usable_hits)
 from src.infer.generate import load_generator, run_request, sample_structures
 from src.infer.mlip import resolve_mlip_name
 from src.infer.rank import passes_all
@@ -25,12 +26,13 @@ log = get_logger("evaluate")
 
 REQUEST_COLUMNS = ["method", "ion", "target_voltage", "target_capacity", "crystal_system", "achieved_voltage",
                    "validity", "sun_rate", "pass_all_rate", "usable_hits_per_1000", "ion_presence", "sg_entropy",
-                   "n_returned"]
+                   "n_returned", "v_err_relaxed", "v_err_relaxed_median", "n_with_voltage", "n_unphysical"]
 
 
-def select_requests(df: pd.DataFrame, ecfg, seed: int) -> tuple[pd.DataFrame, str]:
+def select_requests(df: pd.DataFrame, ecfg, seed: int, split: str | None = None) -> tuple[pd.DataFrame, str]:
+    """Up to ``max_requests_per_ion`` cathode rows per ion from ``split`` (default: held-out, then fallbacks)."""
     cat = df[df["is_cathode"] & df["voltage"].notna() & df["capacity"].notna()]
-    for split in ["heldout", *ecfg.fallback_splits]:
+    for split in ([split] if split else ["heldout", *ecfg.fallback_splits]):
         sub = cat[cat["split"] == split]
         if len(sub):
             break
@@ -100,6 +102,7 @@ def run(cfg, paths, rep) -> None:
                                                 for s in decoded])) if decoded else float("nan")),
                 "sg_entropy": sg_entropy(res["generated_sg"]),
                 "n_returned": len(top),
+                **relaxed_voltage_stats(recs, float(r["voltage"]), cfg.infer.screen),
             })
     res_df = pd.DataFrame(rows, columns=REQUEST_COLUMNS)
     res_df.to_csv(paths.reports / "eval_requests.csv", index=False)
@@ -107,7 +110,10 @@ def run(cfg, paths, rep) -> None:
     base_name = f"baseline_{ecfg.baseline}"
     verdict = {"overall": conditioning_beats_baseline(summary, "conditional", base_name),
                ecfg.main_ion: conditioning_beats_baseline(summary, "conditional", base_name, ecfg.main_ion)}
-    out = {"regime_a_gate": gate, "split_used": used_split, "summary": summary, "conditioning_beats_baseline": verdict}
+    paired = {"overall": paired_comparison(res_df, "conditional", base_name),
+              ecfg.main_ion: paired_comparison(res_df, "conditional", base_name, ecfg.main_ion)}
+    out = {"regime_a_gate": gate, "split_used": used_split, "summary": summary, "conditioning_beats_baseline": verdict,
+           "paired": paired}
     (paths.reports / "eval.json").write_text(json.dumps(out, indent=2, default=str), encoding="utf-8")
     _write_md(paths.reports / "eval.md", out, ecfg)
     rep.data["conditioning_beats_baseline"] = verdict
@@ -133,10 +139,11 @@ def _write_md(path, out: dict, ecfg) -> None:
          "Verdict = more usable candidates within ±tol per 1,000 generated AND hit rate not worse "
          "(same sampling and screening budget). Voltage MAE covers answered requests only and is secondary.", "",
          f"- {out['conditioning_beats_baseline']}", ""]
-    hdr = ("| group | n | usable hits /1000 | hit ±{tol} | answered | V MAE | validity | S.U.N. | pass all "
-           "| ion present | SG entropy |").format(tol=ecfg.hit_tol)
+    L += _paired_md(out.get("paired") or {})
+    hdr = ("| group | n | usable hits /1000 | hit ±{tol} | answered | V MAE | V median err | V err (all relaxed) "
+           "| validity | S.U.N. | pass all | ion present | SG entropy |").format(tol=ecfg.hit_tol)
     for method, res in out["summary"].items():
-        L += [f"## {method}", "", hdr, "|---|---|---|---|---|---|---|---|---|---|---|"]
+        L += [f"## {method}", "", hdr, "|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
         rows = [("overall", res["overall"])]
         main = res["per_ion"].get(ecfg.main_ion)
         if main:
@@ -145,8 +152,30 @@ def _write_md(path, out: dict, ecfg) -> None:
         rows += [(f"V bin {k}", v) for k, v in sorted(res["per_bin"].items())]
         for name, b in rows:
             L.append(f"| {name} | {b['n_requests']} | {_fmt(b['usable_hits_per_1000'])} | {_fmt(b['hit_rate'])} | "
-                     f"{_fmt(b['answered'])} | {_fmt(b['voltage_mae'])} | {_fmt(b['validity'])} | "
+                     f"{_fmt(b['answered'])} | {_fmt(b['voltage_mae'])} | {_fmt(b.get('voltage_median_err'))} | "
+                     f"{_fmt(b.get('v_err_relaxed'))} | {_fmt(b['validity'])} | "
                      f"{_fmt(b['sun_rate'])} | {_fmt(b['pass_all_rate'])} | {_fmt(b['ion_presence'])} | "
                      f"{_fmt(b['sg_entropy'])} |")
         L.append("")
     path.write_text("\n".join(L) + "\n", encoding="utf-8")
+
+
+def _paired_md(paired: dict) -> list[str]:
+    """Same requests, conditional vs baseline: wins/losses, sign test, bootstrap CI, voltage tracking."""
+    if not paired:
+        return []
+    L = ["## Paired comparison (same requests)", "",
+         "Hits = usable candidates within ±tol per request. p = two-sided sign test on per-request wins/losses. "
+         "r = correlation of achieved (top-1) with requested voltage; higher means the request steers the voltage.", "",
+         "| group | pairs | wins | losses | ties | sign-test p | mean hit diff [95% CI] | V err (all relaxed) cond / base "
+         "| r cond / base | unphysical cond / base |",
+         "|---|---|---|---|---|---|---|---|---|---|"]
+    for name, p in paired.items():
+        if not p:
+            continue
+        L.append(f"| {name} | {p['n_pairs']} | {p['wins']} | {p['losses']} | {p['ties']} | {_fmt(p['sign_test_p'])} | "
+                 f"{_fmt(p['hit_diff_mean'])} [{_fmt(p['hit_diff_ci'][0])}, {_fmt(p['hit_diff_ci'][1])}] | "
+                 f"{_fmt(p['v_err_relaxed_cond'])} / {_fmt(p['v_err_relaxed_base'])} | "
+                 f"{_fmt(p['corr_cond'])} / {_fmt(p['corr_base'])} | "
+                 f"{p['unphysical_cond']} / {p['unphysical_base']} |")
+    return L + [""]

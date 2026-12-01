@@ -34,3 +34,36 @@ train:
     p_uncond: 0.15             # classifier-free guidance dropout
     p_field_drop: 0.05
     init_from_ema: true
+    init_ckpt: null            # null = ckpt/symmcd_A.pt; e.g. ckpt/symmcd_A_enriched.pt (from enrich_regime_a.py)
+    ema_decay: null            # null = train.common.ema_decay
+    # optional row filters / weights (see adjust_records in src/train/common.py)
+    max_e_hull: null           # eV/atom; drop cathode rows above it
+    require_charge_balanced: false
+    ion_weights: {}            # e.g. {Li: 2.0} to upweight the main ion
+    source_weights: {}         # e.g. {lemat_dft: 1.5} to trust mined DFT voltages more
+
+  # Training-loop behaviour. Hashed for Regime B only (changing it never forces a Regime A rerun).
+  loop:
+    ema_warmup: true           # EMA decay rises from 0 to ema_decay, so a short fine-tune's EMA reflects it
+    val_on_ema: true           # validation loss of the EMA weights (the ones used for sampling)
+    save_best: true            # also keep <ckpt>_best.pt at the lowest validation loss
+    early_stop_patience: null  # stop after this many validations without improvement (null = never)
+    resume: true               # continue from <ckpt>.resume.pt after an interruption (deleted when finished)
+
+  # enrich_regime_a.py: continue Regime A on an enriched subset -> a NEW checkpoint (not a pipeline stage)
+  enrich:
+    init_ckpt: null            # null = ckpt/symmcd_A.pt (read only)
+    out_name: symmcd_A_enriched.pt
+    max_nsites: ${train.a.max_nsites}
+    max_e_hull: 0.1            # eV/atom: train on more stable crystals (raises S.U.N.)
+    require_charge_balanced: false
+    stability_tau: null        # e.g. 0.05: keep all rows but weight by exp(-e_hull / tau)
+    ion_weights: {}
+    source_weights: {}
+    batch_size: 32             # 16 on a 12 GB GPU
+    lr: 5.0e-5                 # gentle: refining a trained model
+    max_steps: 40000
+    warmup_steps: 1000
+    ema_decay: 0.999
+    p_uncond: 0.15
+    p_field_drop: 0.05

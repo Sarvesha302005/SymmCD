@@ -9,7 +9,7 @@ from __future__ import annotations
 from src.model.symmcd.dataset import lattice_stats
 from src.model.symmcd.features import build_features
 from src.model.symmcd.io import allowed_atomic_numbers, build_model
-from src.train.common import seed_np, split_records, train_loop
+from src.train.common import adjust_records, seed_np, split_records, train_loop
 from src.model.symmcd.vocab import WyckoffVocab
 
 
@@ -22,6 +22,8 @@ def run(cfg, paths, rep) -> None:
     vocab = WyckoffVocab.from_json(feats["vocab"])
     max_n = int(cfg.train.a.max_nsites)
     train, val = split_records(records, lambda r: r["nsites"] <= max_n)
+    # optional filters / reweighting; keys are read only if present in train.a (none by default)
+    train = adjust_records(train, cfg.train.a, rep, "regime_a")
     if not train:
         raise RuntimeError("Regime A: no training rows after filtering")
     mean, std = lattice_stats(train)

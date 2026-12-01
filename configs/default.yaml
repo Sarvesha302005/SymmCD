@@ -20,6 +20,13 @@ paths:
   outputs: outputs
   cache: .stage_cache
 
+# Before a stage reruns (or enrich_regime_a.py writes), existing outputs are COPIED to
+# <root>/archive/<time>_<stage>/ so past data, checkpoints and reports are never lost.
+archive:
+  enabled: true
+  dir: archive
+  max_gb: 20                    # larger outputs are not copied (a warning is logged)
+
 wandb:
   enabled: false
   project: cathode-gen
